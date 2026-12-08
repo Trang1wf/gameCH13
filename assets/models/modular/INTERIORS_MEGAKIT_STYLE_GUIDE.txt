@@ -1,0 +1,148 @@
+AMANO PROPS - STYLE GUIDE (Interiors MegaKit v1.1.1)
+==============================================================
+
+This file describes the rules shared by every pack of the Amano Props series, so that assets from
+different packs and from future updates always match.
+
+1. SCALE
+   - 1 unit = 1 meter. Door opening 1.0 x 2.2 m, wall height 3.0 m, counter 0.9 m, table 0.75 m,
+     sofa seat 0.45 m, toilet seat 0.42 m, bath rim 0.56 m.
+2. GRID
+   - 2 m modular grid. Wall 2 x 3 m, 0.2 m thick, centered on the grid line (so a room that is
+     3 cells wide is 6 m center-line to center-line, 5.8 m inside).
+   - Floors 2 x 2 m (top at z = 0), ceiling pieces 2 x 2 m (place at z = 3 m).
+   - The INTERIOR face of every wall is its local -Y side (the side you see in front view).
+   - Corner posts: Wall_Corner (0.2 x 0.2 m), interior quadrant toward +X / -Y.
+3. ORIGINS AND ORIENTATION
+   - Origin on the floor at the center of the footprint; front of the object faces -Y in Blender
+     (glTF/Godot: +Z... check your engine, the demo scenes show the right rotation).
+   - Tabletop items: origin at their base. Thin wall items: origin on the wall surface.
+   - Moving parts: separate child objects, pivot on the hinge, named <Asset>_<Part>.
+4. PALETTE (the heart of the series)
+   - ONE texture: Textures/props_palette.png, 8 columns x 16 rows of 16 px cells (128 x 256).
+   - Every face of every model is UV-mapped to the CENTER of one palette cell: no texture painting.
+   - Cells are only ever APPENDED (never moved or recolored) so that old and new assets match.
+     Rows 0-8 = v1.0 (72 colors), rows 9-12 = v1.1 (32 colors), rows 13-15 reserved (magenta).
+   - Alternative palettes (scandi, loft, pop) keep the same layout: swap the image, keep the UVs.
+   - Emission map (props_emission.png): lamp bulbs, lit screens, LEDs, heat lamps and flames.
+   - Full table: see Palette_Chart.png and the list below.
+5. STYLE
+   - Low poly, flat shaded, small bevels on boxes (1 segment) so edges catch light.
+   - 30 to 2,500 faces per asset, no characters, no real brands, no text.
+   - Colors: soft modern interior tones (beige, sage, wood, white) with a few bold accents.
+   - No characters, mannequins, plush toys or dolls; clothes are folded, hung or laid flat.
+   - STYLES: Classic (original models), Scandi (tapered light-wood legs, slim lines, light fabrics),
+     Loft (black steel frames, leather, boxy shapes, rivets), Pop (round generous shapes, bold colors).
+6. NAMING
+   - Category_Name, e.g. Kitchen/Cabinet_Base, Living/Sofa_3, Bathroom/Toilet, Modular/Wall_Window.
+   - Variants end with a suffix: _Wood, _Green, _On, _Large, _Small; styles: _Scandi, _Loft, _Pop.
+7. ROADMAP (free updates for owners of the Complete / Pro tiers)
+   - v1.1 added: bedroom, kids room, office, shop, classroom, hospital, restaurant, pro kitchen, gym,
+     library, home garage, laundry, garden. Next ideas: hotel, bathroom spa, kindergarten, cinema, bakery.
+   - Each update adds a new category folder; existing files never change place or name.
+
+PALETTE TABLE (cell -> name -> color)
+    0  white          #F4F3EF
+    1  offwhite       #E6E3DA
+    2  grey_light     #C4C6C8
+    3  grey           #8E9298
+    4  grey_dark      #5A5E66
+    5  charcoal       #33363C
+    6  black          #18191D
+    7  trim_white     #F1EFE8
+    8  wall_beige     #D8CCB6
+    9  wall_cream     #ECE4D2
+   10  wall_sage      #A2B8A0
+   11  wall_blue      #93B3C8
+   12  wall_blush     #E0B9AD
+   13  wall_dark      #4F5A66
+   14  wall_mustard   #D8B25A
+   15  wall_white     #ECEAE4
+   16  wood_light     #DCB582
+   17  wood           #B0804F
+   18  wood_dark      #76503A
+   19  wood_walnut    #4B3629
+   20  floor_oak      #C9A267
+   21  floor_dark     #5D4332
+   22  bamboo         #D9C07A
+   23  plank_grey     #A79C90
+   24  tile_white     #E8ECEA
+   25  tile_grey      #B0B6B8
+   26  tile_blue      #82B4C9
+   27  tile_green     #93BDA6
+   28  tile_black     #2F3338
+   29  grout          #8F9593
+   30  counter_white  #ECEBE6
+   31  counter_dark   #2D2F34
+   32  steel_light    #AAB1B9
+   33  steel          #707883
+   34  steel_dark     #3C4149
+   35  chrome         #D6DCE2
+   36  brass          #C5A345
+   37  copper         #B96A3E
+   38  porcelain      #F6F6F2
+   39  ceramic_blue   #5F89B5
+   40  sofa_grey      #6D7580
+   41  sofa_blue      #3F5C82
+   42  sofa_mustard   #DBA72F
+   43  sofa_green     #5A7D60
+   44  fabric_cream   #E6DAC2
+   45  fabric_terra   #C46C4B
+   46  fabric_navy    #2B3652
+   47  fabric_pink    #DC919B
+   48  red            #C13A2D
+   49  orange         #E8802A
+   50  yellow         #F3C733
+   51  leaf           #4F9D56
+   52  leaf_dark      #2E6D3E
+   53  teal           #2F8C8C
+   54  blue           #3F80CF
+   55  purple         #7F5BA8
+   56  glass          #ABD5E4
+   57  glass_dark     #3C5C6B
+   58  mirror         #CBE3EE
+   59  screen         #14181F
+   60  screen_on      #62AEDB
+   61  lamp           #FFD890
+   62  soil           #4A3B2D
+   63  rubber         #26272B
+   64  book_red       #B23A3A
+   65  book_blue      #3B609E
+   66  book_green     #4E8C5C
+   67  book_yellow    #E2B93D
+   68  book_brown     #7B5738
+   69  paper          #F4EEDD
+   70  fruit_red      #D03A2E
+   71  crust          #C98F4D
+   72  grass          #6FA84A
+   73  grass_dark     #4A7F35
+   74  brick          #A8553D
+   75  brick_dark     #7A3A2A
+   76  chalkboard     #2F4A3C
+   77  cork           #B98A5A
+   78  kraft          #C8A473
+   79  denim          #3D5A85
+   80  mint           #A8DCC8
+   81  med_green      #6FBFA0
+   82  med_blue       #8CC0E0
+   83  lavender       #B9A6D8
+   84  flower_pink    #E86A9A
+   85  coffee         #5A3A26
+   86  wine           #6E1F2E
+   87  cream_food     #F1E2B8
+   88  bun            #D9A05B
+   89  cheese         #F2C94C
+   90  lettuce        #7CC04F
+   91  tomato         #D9462F
+   92  banana         #F2D64B
+   93  milk           #F8F8F4
+   94  toy_red        #E5463C
+   95  toy_blue       #3A8FE0
+   96  toy_yellow     #F7C935
+   97  toy_green      #4DBB5F
+   98  led_green      #5DFF8A
+   99  led_red        #FF4D4D
+  100  lamp_cool      #E8F4FF
+  101  flame          #FF9A3C
+  102  rubber_red     #B33A3A
+  103  gym_blue       #2F5FA8

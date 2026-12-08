@@ -1,0 +1,27 @@
+MENU AUDIO LICENSE NOTES
+
+1) Retro Horror SFX Pack – Chris Lucas "oGnomo"
+   - Used files: UI/UIClick_Ui Click 01_OGNM_TPOS.ogg and UI/UIClick_Ui Hover 01_OGNM_TPOS.ogg
+   - The pack README states CC0 1.0 Universal. Attribution is appreciated, not required.
+   - Creator/contact from README: Chris Lucas "oGnomo", ognomo.com.br, contact@ognomo.com.br
+
+2) Horror Ambience & SFX Pack – Free Sample
+   - Used files: OGG/ambience_loops/dark_drone.ogg and OGG/ambience_loops/fluorescent_rooms.ogg
+   - The supplied README permits use in personal and commercial games/videos and prohibits redistributing the sounds as a standalone pack.
+
+3) Original procedural ambient menu theme
+   - File: menu_theme_prototype.wav
+   - Generated specifically for the CĂN HỘ 13 menu prototype during a ChatGPT-assisted production session.
+   - This is a prototype cue and should be auditioned/approved by HIT before final release or final music credits.
+
+4) User-supplied rain track
+   - File: ../menu_rain.wav
+   - The original source page/license text was not included with the uploaded file. Do not ship commercially until source and license are verified.
+
+
+5) HIT MASTER studio intro logo sting
+   - File: assets/audio/intro/hit_master_logo_sting.mp3
+   - Track: “Dark Whoosh Hit Logo” by Alex_Kizenkov, supplied by HIT from Pixabay.
+   - Duration: approximately 6.672 seconds (48 kHz, stereo).
+   - Source page: https://pixabay.com/sound-effects/film-special-effects-dark-whoosh-hit-logo-431863/
+   - Verify and archive the applicable Pixabay Content License for this exact download before public/commercial release.

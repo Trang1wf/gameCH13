@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="HorrorFXPreset" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/horror_screen_fx/runtime/horror_fx_preset.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Damage Reaction"
+description = "A sharp red impact with brief tunnel vision, chromatic separation and unstable focus."
+vignette_strength = 0.82
+vignette_softness = 0.28
+chromatic_aberration = 0.01
+distortion_strength = 0.006
+jitter_strength = 0.012
+grain_strength = 0.1
+flicker_strength = 0.08
+glitch_strength = 0.12
+saturation = 0.48
+contrast = 1.32
+brightness = -0.02
+tint_color = Color(1, 0.42, 0.44, 1)
+tint_strength = 0.2
+edge_tint_color = Color(0.95, 0.015, 0.025, 1)
+edge_tint_strength = 0.62

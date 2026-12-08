@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="HorrorFXPreset" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/horror_screen_fx/runtime/horror_fx_preset.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Jumpscare Impact"
+description = "An immediate high-priority shock with tearing, RGB separation, hard flicker and violent distortion."
+vignette_strength = 0.75
+vignette_softness = 0.24
+chromatic_aberration = 0.028
+distortion_strength = 0.036
+jitter_strength = 0.055
+radial_warp_strength = -0.045
+grain_strength = 0.28
+scanline_strength = 0.18
+scanline_density = 680.0
+flicker_strength = 0.52
+flicker_speed = 25.0
+glitch_strength = 0.9
+glitch_rate = 20.0
+glitch_blocks = 64.0
+tracking_strength = 0.56
+tracking_speed = -0.8
+tracking_width = 0.045
+dream_smear_strength = 0.35
+dream_smear_radius = 0.022
+saturation = 0.36
+contrast = 1.85
+brightness = 0.06
+tint_color = Color(1, 0.35, 0.38, 1)
+tint_strength = 0.35
+edge_tint_color = Color(0.95, 0.01, 0.02, 1)
+edge_tint_strength = 0.72

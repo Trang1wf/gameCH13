@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="HorrorFXPreset" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/horror_screen_fx/runtime/horror_fx_preset.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Analog Intrusion"
+description = "A restrained perception distortion tuned for CĂN HỘ 13. Keeps the center readable while edges, color and signal subtly destabilize."
+vignette_strength = 0.78
+vignette_softness = 0.58
+chromatic_aberration = 0.004
+distortion_strength = 0.007
+jitter_strength = 0.003
+breathing_strength = 0.018
+breathing_speed = 0.72
+radial_warp_strength = 0.003
+grain_strength = 0.13
+scanline_strength = 0.035
+scanline_density = 620.0
+flicker_strength = 0.045
+flicker_speed = 7.0
+glitch_strength = 0.12
+glitch_rate = 2.4
+glitch_blocks = 26.0
+tracking_strength = 0.10
+tracking_speed = 0.18
+tracking_width = 0.035
+dream_smear_strength = 0.025
+dream_smear_radius = 0.006
+contamination_strength = 0.0
+contamination_scale = 7.0
+contamination_speed = 0.15
+contamination_color = Color(0.28, 0.015, 0.025, 1)
+pulse_strength = 0.045
+pulse_speed = 0.72
+saturation = 0.68
+contrast = 1.18
+brightness = -0.035
+tint_color = Color(0.5, 0.66, 0.9, 1)
+tint_strength = 0.12
+edge_tint_color = Color(0.22, 0.32, 0.58, 1)
+edge_tint_strength = 0.11

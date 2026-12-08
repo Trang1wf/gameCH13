@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="HorrorFXPreset" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/horror_screen_fx/runtime/horror_fx_preset.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Blood Loss"
+description = "A fading, oxygen-starved state with deep red edge contamination, slow cardiac pressure and drained color."
+vignette_strength = 1.08
+vignette_softness = 0.25
+chromatic_aberration = 0.0045
+distortion_strength = 0.002
+jitter_strength = 0.0015
+breathing_strength = 0.018
+breathing_speed = 2.4
+radial_warp_strength = 0.016
+grain_strength = 0.085
+scanline_strength = 0.0
+scanline_density = 420.0
+flicker_strength = 0.035
+flicker_speed = 7.0
+glitch_strength = 0.0
+glitch_rate = 6.0
+glitch_blocks = 24.0
+tracking_strength = 0.0
+tracking_speed = 0.2
+tracking_width = 0.08
+dream_smear_strength = 0.06
+dream_smear_radius = 0.006
+contamination_strength = 0.46
+contamination_scale = 7.4
+contamination_speed = 0.12
+contamination_color = Color(0.42, 0.008, 0.014, 1)
+pulse_strength = 0.34
+pulse_speed = 2.4
+saturation = 0.24
+contrast = 1.34
+brightness = -0.085
+tint_color = Color(0.92, 0.48, 0.5, 1)
+tint_strength = 0.17
+edge_tint_color = Color(0.86, 0.01, 0.018, 1)
+edge_tint_strength = 0.68

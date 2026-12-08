@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="HorrorFXPreset" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/horror_screen_fx/runtime/horror_fx_preset.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Subtle Dread"
+description = "A cold, slow-breathing pressure at the edge of the image. Designed for exploration and suspense."
+vignette_strength = 0.62
+vignette_softness = 0.5
+chromatic_aberration = 0.0012
+distortion_strength = 0.0006
+jitter_strength = 0.0002
+breathing_strength = 0.014
+breathing_speed = 0.72
+radial_warp_strength = 0.002
+grain_strength = 0.045
+scanline_strength = 0.01
+scanline_density = 420.0
+flicker_strength = 0.015
+flicker_speed = 4.0
+glitch_strength = 0.0
+glitch_rate = 4.0
+glitch_blocks = 24.0
+tracking_strength = 0.0
+tracking_speed = 0.2
+tracking_width = 0.08
+dream_smear_strength = 0.0
+dream_smear_radius = 0.008
+contamination_strength = 0.0
+contamination_scale = 7.0
+contamination_speed = 0.15
+contamination_color = Color(0.28, 0.015, 0.025, 1)
+pulse_strength = 0.055
+pulse_speed = 0.72
+saturation = 0.7
+contrast = 1.12
+brightness = -0.025
+tint_color = Color(0.5, 0.66, 0.9, 1)
+tint_strength = 0.16
+edge_tint_color = Color(0.22, 0.32, 0.58, 1)
+edge_tint_strength = 0.16

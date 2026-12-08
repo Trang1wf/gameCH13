@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="HorrorFXEvent" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://addons/horror_screen_fx/runtime/horror_fx_event.gd" id="1_event"]
+[ext_resource type="Resource" path="res://addons/horror_screen_fx/presets/jumpscare_impact.tres" id="2_preset"]
+
+[resource]
+script = ExtResource("1_event")
+event_id = &"jumpscare"
+display_name = "Jumpscare Impact"
+description = "Maximum-priority short shock for jumpscares."
+priority = 40
+preset = ExtResource("2_preset")
+target_intensity = 1.0
+attack = 0.025
+hold = 0.22
+release = 0.65
+fear = 1.0
+insanity = 0.45
+signal_loss = 0.35
+blackout = 0.0
+pulse_strength = 1.0
+damage_strength = 0.7

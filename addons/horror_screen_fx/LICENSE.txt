@@ -1,0 +1,28 @@
+HORRORSCREENFX LITE LICENSE v1.0
+Copyright (c) 2026 Asago. All rights reserved.
+
+1. LICENSE GRANT
+You may use and modify HorrorScreenFX Lite in personal and commercial games, interactive projects, prototypes, simulations and client projects. There is no limit on the number of finished projects.
+
+2. ATTRIBUTION
+A visible credit is required in the project credits, documentation or store description. Use the following wording or a substantially equivalent credit:
+
+    HorrorScreenFX Lite by Asago
+
+3. PERMITTED DISTRIBUTION
+You may distribute HorrorScreenFX Lite only as part of a compiled, exported or substantially larger end product. Source files may be shared privately with employees or contractors working on that licensed project.
+
+4. PROHIBITED DISTRIBUTION
+You may not resell, sublicense, mirror, publish, give away or redistribute HorrorScreenFX Lite, modified or unmodified, as a standalone asset, plugin, shader pack, template, source-code collection or competing product. The source files may not be placed in a public repository.
+
+5. OWNERSHIP
+This license grants usage rights only. Ownership and copyright of HorrorScreenFX Lite remain with Asago. Your original game content and additions remain yours.
+
+6. GENERATIVE-AI TRAINING
+The source files may not be uploaded to a public dataset or intentionally used to train, fine-tune or evaluate a generative model without separate written permission. Normal use of coding assistants inside a private project is permitted when the asset itself is not published as training material.
+
+7. NO WARRANTY
+HorrorScreenFX Lite is provided "as is", without warranties of any kind. To the maximum extent permitted by law, the copyright holder is not liable for indirect, incidental, special, consequential or business-interruption damages arising from its use.
+
+8. FULL EDITION
+Purchasing HorrorScreenFX Full grants the separate license shipped with that edition. The full license may remove the attribution requirement and provide additional rights stated in its own license file.
