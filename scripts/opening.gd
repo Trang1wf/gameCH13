@@ -6,6 +6,7 @@ const CHAPTER_1_UNLOCK_FLAG_PATH: String = "user://c13_chapter_01_unlocked.flag"
 # CĂN HỘ 13 – Opening production scene.
 # One world unit is one metre. No character rig, animation or FPS hands are used.
 
+const ROOM_SCENE_PATH := "res://scenes/environments/phong_hieu_room.tscn"
 const SETTINGS_PATH := "user://canho13_settings.cfg"
 const FONT_UI := "res://assets/fonts/BeVietnamPro-Medium.ttf"
 const FONT_UI_BOLD := "res://assets/fonts/BeVietnamPro-SemiBold.ttf"
@@ -76,7 +77,7 @@ const AUDIO_STEP_WOOD_1 := "res://assets/audio/gameplay/steps/step_wood_01.wav"
 const AUDIO_STEP_WALK_USER := "res://assets/audio/gameplay/footsteps_walk_user.mp3"
 const AUDIO_STEP_RUN_USER := "res://assets/audio/gameplay/footsteps_run_user.mp3"
 const AUDIO_CAT_WINDOW := "res://assets/audio/environment/cat_window_meow.mp3"
-const AUDIO_DOOR_JAM := "res://assets/audio/opening/door_wood_jam_user.mp3"
+const AUDIO_DOOR_JAM := "res://assets/audio/opening/window_jam_new.wav"
 const AUDIO_STEP_WOOD_2 := "res://assets/audio/gameplay/steps/step_wood_02.wav"
 const AUDIO_STEP_WOOD_3 := "res://assets/audio/gameplay/steps/step_wood_03.wav"
 const FX_SCRIPT := "res://addons/horror_screen_fx/runtime/horror_screen_fx.gd"
@@ -88,11 +89,11 @@ const ROOM_DEPTH := 5.4
 const ROOM_HALF_W := 3.0
 const ROOM_HALF_D := 2.7
 const STORY_INTRO_LINES: Array[String] = [
-    "Đây là Hiếu — 27 tuổi, một nhân viên văn phòng đang sống và làm việc tại thành phố.",
-    "Nhiều năm trước, sau những mâu thuẫn nghiêm trọng với cha, Hiếu rời khỏi căn nhà cũ.",
-    "Anh cố gắng xây dựng cuộc sống riêng, tránh nhắc lại những chuyện đã xảy ra trong gia đình.",
-    "Ở An Lạc, Trang — em gái Hiếu — vẫn sống trong căn hộ của gia đình.",
-    "Mẹ của hai anh em đã mất tích 13 năm. Gia đình chưa bao giờ tìm được thi thể bà.",
+	"Đây là Hiếu — 27 tuổi, một nhân viên văn phòng đang sống và làm việc tại thành phố.",
+	"Nhiều năm trước, sau những mâu thuẫn nghiêm trọng với cha, Hiếu rời khỏi căn nhà cũ.",
+	"Anh cố gắng xây dựng cuộc sống riêng, tránh nhắc lại những chuyện đã xảy ra trong gia đình.",
+	"Ở An Lạc, Trang — em gái Hiếu — vẫn sống trong căn hộ của gia đình.",
+	"Mẹ của hai anh em đã mất tích 13 năm. Gia đình chưa bao giờ tìm được thi thể bà.",
     "Đêm đã khuya. Mưa vẫn rơi ngoài cửa sổ, còn Hiếu cố gắng khép lại một ngày làm việc dài."
 ]
 const VOICE_PATHS := [
@@ -186,15 +187,24 @@ var world_phone: Node3D
 var laptop_open: Node3D
 var laptop_closed: Node3D
 var phone_world_area: Area3D
-var door_body: StaticBody3D
+var door_body: Node3D
+var bath_door_body: Node3D
+var bath_door_open := false
+var main_ceiling_light: OmniLight3D
+var bath_ceiling_light: OmniLight3D
+var spawn_marker_pos := Vector3(2.40, 0.025, -2.20)
 var door_unlocked := false
+var phone_flashlight: SpotLight3D
+var phone_flashlight_on := false
 var call_running := false
 var callback_done := false
 var work_intro_done := false
 var phone_picked := false
+var is_sitting_on_bed := false
 var window_checked := false
 var window_jam_attempted := false
 var window_jam_feedback_active := false
+var window_audio_focus_locked := false
 var item_highlight_material: StandardMaterial3D
 var mouse_sensitivity := 0.0018
 var active_camera_mode := "fps"
@@ -238,6 +248,8 @@ var walk_steps_player: AudioStreamPlayer
 var run_steps_player: AudioStreamPlayer
 var cat_window_player: AudioStreamPlayer3D
 var door_jam_player: AudioStreamPlayer
+var switch_click_player: AudioStreamPlayer
+var door_open_player: AudioStreamPlayer
 var cat_meow_timer := 24.0
 var return_scene_click_received := false
 var keyboard_player: AudioStreamPlayer
@@ -277,6 +289,7 @@ var settings_draft: Dictionary = {}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = false
+	AudioServer.set_bus_mute(0, false)
 	_load_settings()
 	_ensure_input_actions()
 	survival = get_node_or_null("/root/SurvivalSystem")
@@ -284,6 +297,8 @@ func _ready() -> void:
 	if survival != null and not has_checkpoint:
 		survival.call("reset_run")
 	_build_world()
+	if room_root != null:
+		room_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_build_player()
 	_build_audio()
 	_build_ui()
@@ -365,311 +380,130 @@ func _add_key_action(action_name: String, key_code: Key) -> void:
 
 
 func _build_world() -> void:
-	room_root = Node3D.new()
-	room_root.name = "ApartmentBedroom"
+	var room_scene := load(ROOM_SCENE_PATH) as PackedScene
+	if room_scene != null:
+		room_root = room_scene.instantiate() as Node3D
+	if room_root == null:
+		push_error("Failed to instantiate room scene: " + ROOM_SCENE_PATH)
+		room_root = Node3D.new()
+	room_root.name = "PhongHieuRoom"
 	add_child(room_root)
+
 	prop_root = Node3D.new()
-	prop_root.name = "FurnitureAndProps"
+	prop_root.name = "GameplayProps"
 	room_root.add_child(prop_root)
 	interact_root = Node3D.new()
 	interact_root.name = "InteractionAreas"
 	room_root.add_child(interact_root)
-	_build_environment()
-	_build_room_shell()
-	_build_extension_rooms()
-	_build_furniture()
+
+	world_environment = room_root.find_child("NightRainEnvironment", true, false) as WorldEnvironment
+	door_body = room_root.find_child("main_door_leaf", true, false) as Node3D
+	bath_door_body = room_root.find_child("bath_door_leaf", true, false) as Node3D
+	main_ceiling_light = room_root.find_child("MainCeilingLight", true, false) as OmniLight3D
+	bath_ceiling_light = room_root.find_child("BathroomCeilingLight", true, false) as OmniLight3D
+	laptop_open = room_root.find_child("laptop_new", true, false) as Node3D
+	if laptop_open != null:
+		laptop_open.rotation_degrees.y = 0.0
+		laptop_closed = _make_closed_laptop(laptop_open.global_position)
+		laptop_closed.visible = false
+	var spawn_marker := room_root.find_child("Marker_PlayerSpawn", true, false) as Node3D
+	if spawn_marker != null:
+		spawn_marker_pos = spawn_marker.global_position + Vector3(0.75, 0.025, -0.25)
+
 	_build_interactable_props()
-	_build_room_lighting()
 
 
-func _build_environment() -> void:
-	world_environment = WorldEnvironment.new()
-	world_environment.name = "NightRainEnvironment"
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	var sky := Sky.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#090f19")
-	sky_mat.sky_horizon_color = Color("#182332")
-	sky_mat.ground_bottom_color = Color("#080b10")
-	sky_mat.ground_horizon_color = Color("#111923")
-	sky_mat.sun_angle_max = 8.0
-	sky.sky_material = sky_mat
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#718096")
-	env.ambient_light_energy = 0.20
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_BG
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.adjustment_enabled = true
-	env.adjustment_brightness = current_settings_brightness
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 0.78
-	world_environment.environment = env
-	room_root.add_child(world_environment)
-
-
-func _build_room_shell() -> void:
-	# Rebuilt rented bedroom: 6.0 x 5.4 m, 2.7 m ceiling. 1 unit = 1 metre.
-	var floor_mat := StandardMaterial3D.new()
-	floor_mat.albedo_color = Color("#b6a99b")
-	floor_mat.albedo_texture = load("res://assets/textures/bedroom_dark_wood_floor.png") as Texture2D
-	floor_mat.roughness = 0.88
-	floor_mat.uv1_scale = Vector3(2.5, 2.5, 2.5)
-	_add_static_box("DarkWoodFloor", Vector3(0.0, -0.10, 0.0), Vector3(ROOM_WIDTH, 0.20, ROOM_DEPTH), floor_mat)
-	_add_static_box("Ceiling", Vector3(0.0, 2.70, 0.0), Vector3(ROOM_WIDTH, 0.16, ROOM_DEPTH), _mat(Color("#14171b"), 0.96))
-	var wall := _mat(Color("#b9ad9c"), 0.97)
-	wall.albedo_texture = load("res://assets/textures/wall_plaster_subtle.png") as Texture2D
-	wall.uv1_scale = Vector3(2.6, 2.6, 2.6)
-	var side_wall := _mat(Color("#8795a2"), 0.98)
-	side_wall.albedo_texture = load("res://assets/textures/wall_plaster_subtle.png") as Texture2D
-	side_wall.uv1_scale = Vector3(2.6, 2.6, 2.6)
-	var trim := _mat(Color("#211d1a"), 0.82)
-	# North wall window: 2.0 m wide and placed at believable eye level.
-	_add_static_box("NorthLeft", Vector3(-2.0, 1.35, -2.70), Vector3(2.0, 2.70, 0.20), wall)
-	_add_static_box("NorthRight", Vector3(2.0, 1.35, -2.70), Vector3(2.0, 2.70, 0.20), wall)
-	_add_static_box("NorthBelowWindow", Vector3(0.0, 0.525, -2.70), Vector3(2.0, 1.05, 0.20), wall)
-	_add_static_box("NorthAboveWindow", Vector3(0.0, 2.475, -2.70), Vector3(2.0, 0.45, 0.20), wall)
-	# South wall entrance opening is 0.95 m wide.
-	_add_static_box("SouthLeft", Vector3(-0.9125, 1.35, 2.70), Vector3(4.175, 2.70, 0.20), wall)
-	_add_static_box("SouthRight", Vector3(2.5875, 1.35, 2.70), Vector3(0.825, 2.70, 0.20), wall)
-	_add_static_box("SouthDoorHeader", Vector3(1.65, 2.475, 2.70), Vector3(0.95, 0.45, 0.20), wall)
-	_add_static_box("WestWallFront", Vector3(-2.90, 1.35, -1.625), Vector3(0.20, 2.70, 2.15), side_wall)
-	_add_static_box("WestWallRear", Vector3(-2.90, 1.35, 1.625), Vector3(0.20, 2.70, 2.15), side_wall)
-	_add_static_box("WestPassageHeader", Vector3(-2.90, 2.475, 0.0), Vector3(0.20, 0.45, 1.10), side_wall)
-	_add_static_box("EastWall", Vector3(2.90, 1.35, 0.0), Vector3(0.20, 2.70, ROOM_DEPTH), side_wall)
-	_add_static_box("SkirtingNorth", Vector3(0.0, 0.10, -2.55), Vector3(5.80, 0.20, 0.07), trim)
-	_add_static_box("SkirtingSouthLeft", Vector3(-0.9125, 0.10, 2.55), Vector3(4.175, 0.20, 0.07), trim)
-	_add_static_box("SkirtingSouthRight", Vector3(2.5875, 0.10, 2.55), Vector3(0.825, 0.20, 0.07), trim)
-	_add_static_box("SkirtingWestFront", Vector3(-2.76, 0.10, -1.625), Vector3(0.07, 0.20, 2.15), trim)
-	_add_static_box("SkirtingWestRear", Vector3(-2.76, 0.10, 1.625), Vector3(0.07, 0.20, 2.15), trim)
-	_add_static_box("SkirtingEast", Vector3(2.76, 0.10, 0.0), Vector3(0.07, 0.20, 5.20), trim)
-	var glass_mat := _mat(Color(0.055, 0.095, 0.15, 0.26), 0.22, 0.12)
-	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass_mat.emission_enabled = true
-	glass_mat.emission = Color("#0b1725")
-	_add_visual_box("WindowGlass", Vector3(0.0, 1.65, -2.57), Vector3(1.94, 1.18, 0.035), glass_mat)
-	_add_static_box("WindowGlassCollision", Vector3(0.0, 1.65, -2.54), Vector3(1.94, 1.18, 0.05), _mat(Color(0, 0, 0, 0), 1.0), true, false)
-	_add_visual_box("DistantBuildingLeft", Vector3(-1.25, 0.78, -3.45), Vector3(1.30, 1.56, 0.40), _mat(Color("#101722"), 1.0))
-	_add_visual_box("DistantBuildingRight", Vector3(1.20, 0.95, -3.58), Vector3(1.12, 1.90, 0.40), _mat(Color("#0d1621"), 1.0))
-	_add_visual_box("DistantHorizon", Vector3(0.0, 0.12, -3.72), Vector3(4.8, 0.16, 0.45), _mat(Color("#0c141d"), 1.0))
-	var frame_mat := _mat(Color("#171b20"), 0.52)
-	_add_visual_box("WindowFrameTop", Vector3(0.0, 2.27, -2.51), Vector3(2.12, 0.07, 0.09), frame_mat)
-	_add_visual_box("WindowFrameBottom", Vector3(0.0, 1.03, -2.51), Vector3(2.12, 0.07, 0.09), frame_mat)
-	_add_visual_box("WindowFrameLeft", Vector3(-1.03, 1.65, -2.51), Vector3(0.07, 1.30, 0.09), frame_mat)
-	_add_visual_box("WindowFrameRight", Vector3(1.03, 1.65, -2.51), Vector3(0.07, 1.30, 0.09), frame_mat)
-	_add_visual_box("WindowMullion", Vector3(0.0, 1.65, -2.49), Vector3(0.035, 1.18, 0.06), frame_mat)
-	# Windowsill for the pack/lighter still life.
-	_add_static_box("WindowSill", Vector3(0.0, 1.015, -2.44), Vector3(2.10, 0.08, 0.28), _mat(Color("#473b31"), 0.86))
-	# Entrance door with a hinge pivot: the pivot is at the left edge, not the centre.
-	door_body = StaticBody3D.new()
-	door_body.name = "ApartmentExitDoor"
-	door_body.position = Vector3(1.175, 0.0, 2.64)
-	room_root.add_child(door_body)
-	var imported_door := _instance_model(MODEL_DOOR, door_body, Vector3(0.475, 0.0, 0.0), Vector3(0.75, 0.94, 1.0), 0.0)
-	if imported_door != null:
-		imported_door.name = "ImportedLowPolyDoor"
-	var door_mesh := MeshInstance3D.new()
-	var door_box := BoxMesh.new()
-	door_box.size = Vector3(0.95, 2.05, 0.075)
-	door_mesh.mesh = door_box
-	door_mesh.position = Vector3(0.475, 1.025, 0.0)
-	door_mesh.material_override = _mat(Color("#33241f"), 0.9)
-	door_body.add_child(door_mesh)
-	var door_panel_mat := _mat(Color("#493329"), 0.88)
-	var door_trim_mat := _mat(Color("#74543d"), 0.82)
-	for panel_data in [[1.48, 0.60], [0.61, 0.40]]:
-		var panel := MeshInstance3D.new()
-		var panel_mesh := BoxMesh.new()
-		panel_mesh.size = Vector3(0.66, float(panel_data[1]), 0.012)
-		panel.mesh = panel_mesh
-		panel.position = Vector3(0.475, float(panel_data[0]), -0.0435)
-		panel.material_override = door_panel_mat
-		door_body.add_child(panel)
-	for rail_data in [[1.94, 0.045], [1.03, 0.05], [0.23, 0.045]]:
-		var rail := MeshInstance3D.new()
-		var rail_mesh := BoxMesh.new()
-		rail_mesh.size = Vector3(0.78, float(rail_data[1]), 0.012)
-		rail.mesh = rail_mesh
-		rail.position = Vector3(0.475, float(rail_data[0]), -0.046)
-		rail.material_override = door_trim_mat
-		door_body.add_child(rail)
-	var handle_plate := MeshInstance3D.new()
-	var plate_mesh := BoxMesh.new()
-	plate_mesh.size = Vector3(0.09, 0.15, 0.012)
-	handle_plate.mesh = plate_mesh
-	handle_plate.position = Vector3(0.80, 1.025, -0.048)
-	handle_plate.material_override = _mat(Color("#706044"), 0.38, 0.62)
-	door_body.add_child(handle_plate)
-	var handle := MeshInstance3D.new()
-	var handle_mesh := CylinderMesh.new()
-	handle_mesh.top_radius = 0.022
-	handle_mesh.bottom_radius = 0.022
-	handle_mesh.height = 0.024
-	handle.mesh = handle_mesh
-	handle.rotation.x = PI * 0.5
-	handle.position = Vector3(0.80, 1.025, -0.067)
-	handle.material_override = _mat(Color("#b79761"), 0.28, 0.72)
-	door_body.add_child(handle)
-	if imported_door != null:
-		door_mesh.visible = false
-		for child in door_body.get_children():
-			if child is MeshInstance3D and child != imported_door:
-				child.visible = false
-	var door_shape := CollisionShape3D.new()
-	var door_collision := BoxShape3D.new()
-	door_collision.size = Vector3(0.95, 2.05, 0.08)
-	door_shape.shape = door_collision
-	door_shape.position = Vector3(0.475, 1.025, 0.0)
-	door_body.add_child(door_shape)
-	_add_visual_box("DoorFrameLeft", Vector3(1.12, 1.025, 2.59), Vector3(0.09, 2.12, 0.16), trim)
-	_add_visual_box("DoorFrameRight", Vector3(2.18, 1.025, 2.59), Vector3(0.09, 2.12, 0.16), trim)
-	_add_visual_box("DoorFrameTop", Vector3(1.65, 2.10, 2.59), Vector3(1.14, 0.09, 0.16), trim)
-
-func _build_extension_rooms() -> void:
-	# Added apartment wing: dining room (3.0 x 5.4 m) then bathroom (3.0 x 5.4 m).
-	# One world unit = one metre; total apartment footprint becomes 12.0 x 5.4 m (64.8 m²).
-	var floor_mat := _mat(Color("#76685b"), 0.92)
-	floor_mat.albedo_texture = load("res://assets/textures/bedroom_dark_wood_floor.png") as Texture2D
-	floor_mat.uv1_scale = Vector3(2.2, 2.2, 2.2)
-	var wall_mat := _mat(Color("#8b8176"), 0.96)
-	wall_mat.albedo_texture = load("res://assets/textures/wall_plaster_subtle.png") as Texture2D
-	# Extension bounds: x=-3.0..-9.0, z=-2.7..2.7.
-	_add_static_box("WingFloor", Vector3(-6.0, -0.10, 0.0), Vector3(6.0, 0.20, 5.4), floor_mat)
-	_add_static_box("WingCeiling", Vector3(-6.0, 2.70, 0.0), Vector3(6.0, 0.16, 5.4), _mat(Color("#17191b"), 0.96))
-	_add_static_box("WingNorthWall", Vector3(-6.0, 1.35, -2.70), Vector3(6.0, 2.70, 0.20), wall_mat)
-	_add_static_box("WingSouthWall", Vector3(-6.0, 1.35, 2.70), Vector3(6.0, 2.70, 0.20), wall_mat)
-	_add_static_box("WingOuterWestWall", Vector3(-9.0, 1.35, 0.0), Vector3(0.20, 2.70, 5.4), wall_mat)
-	# Partition separates dining from bathroom; a 0.9 m door opening remains at its centre.
-	_add_static_box("BathPartitionNorth", Vector3(-6.0, 1.35, -1.65), Vector3(0.18, 2.70, 2.10), wall_mat)
-	_add_static_box("BathPartitionSouth", Vector3(-6.0, 1.35, 1.65), Vector3(0.18, 2.70, 2.10), wall_mat)
-	_add_static_box("BathPartitionHeader", Vector3(-6.0, 2.475, 0.0), Vector3(0.18, 0.45, 0.90), wall_mat)
-	# Dining zone: measured 1.80 x 0.90 m table, chairs face IN toward the tabletop.
-	# The dining pack chair's backrest is on local -Z, so north chair uses 0 and south uses PI.
-	# Table is shifted to the south side; chairs sit at the two ends.
-	# This leaves a continuous central approach to the bathroom opening (z = -0.45..0.45).
-	_instance_model(MODEL_DINING_TABLE, prop_root, Vector3(-4.45, 0.0, 1.55), Vector3.ONE, 0.0)
-	_instance_model(MODEL_DINING_CHAIR, prop_root, Vector3(-3.38, 0.0, 1.55), Vector3.ONE, -PI * 0.5)
-	_instance_model(MODEL_DINING_CHAIR, prop_root, Vector3(-5.52, 0.0, 1.55), Vector3.ONE, PI * 0.5)
-	# China cabinet sits flush to the north wall; its display/door face points south into the room.
-	_instance_model(MODEL_CHINA_CABINET, prop_root, Vector3(-4.45, 0.0, -2.43), Vector3.ONE, 0.0)
-	_instance_model(MODEL_FRUIT_BOWL, prop_root, Vector3(-4.45, 0.79, 1.55), Vector3.ONE, 0.0)
-	_add_static_box("DiningTableCollision", Vector3(-4.45, 0.39, 1.55), Vector3(1.80, 0.78, 0.90), _mat(Color(0,0,0,0), 1.0), true, false)
-	# Bathroom: wet zone at the far end, toilet and basin on opposing sides.
-	_instance_model(MODEL_SHOWER_STALL, prop_root, Vector3(-7.72, 0.0, -1.62), Vector3(0.82, 0.82, 0.82), 0.0)
-	# Rotate both bathroom fixtures 180 degrees and move them closer to their
-	# adjoining walls, keeping their collision volumes aligned with the models.
-	_instance_model(MODEL_TOILET, prop_root, Vector3(-8.58, 0.0, 0.72), Vector3(0.82, 0.82, 0.82), PI * 1.5)
-	_instance_model(MODEL_SINK, prop_root, Vector3(-6.62, 0.0, 2.02), Vector3(0.78, 0.78, 0.78), PI * 0.5)
-	_add_static_box("BathroomSinkCollision", Vector3(-6.62, 0.38, 2.02), Vector3(0.46, 0.76, 0.46), _mat(Color(0, 0, 0, 0), 1.0), true, false)
-	_instance_model(MODEL_BATH_MAT, prop_root, Vector3(-7.35, 0.01, -0.30), Vector3(0.82, 1.0, 0.82), 0.0)
-	_add_static_box("ShowerCollision", Vector3(-7.72, 0.84, -1.62), Vector3(0.78, 1.68, 0.78), _mat(Color(0,0,0,0), 1.0), true, false)
-	_add_static_box("ToiletCollision", Vector3(-8.58, 0.30, 0.72), Vector3(0.42, 0.60, 0.48), _mat(Color(0,0,0,0), 1.0), true, false)
-	# Defective ceiling light: low ambient brightness and a switch interaction that only gives narration.
-	var bath_light := OmniLight3D.new()
-	bath_light.name = "BathroomFaultyCeilingLight"
-	bath_light.position = Vector3(-7.50, 2.42, 0.0)
-	bath_light.light_color = Color("#f3d6a1")
-	bath_light.light_energy = 0.85
-	bath_light.omni_range = 4.0
-	room_root.add_child(bath_light)
-	var bath_flicker_timer := Timer.new()
-	bath_flicker_timer.name = "BathroomFaultyLightFlicker"
-	bath_flicker_timer.one_shot = false
-	bath_flicker_timer.wait_time = 0.85
-	room_root.add_child(bath_flicker_timer)
-	bath_flicker_timer.timeout.connect(func():
-		bath_light.light_energy = 0.06 if bath_light.light_energy > 0.2 else randf_range(0.62, 0.92)
-		bath_flicker_timer.wait_time = randf_range(0.35, 1.7)
-	)
-	bath_flicker_timer.start()
-	_add_visual_box("BathroomSwitchPlate", Vector3(-5.28, 1.35, -2.56), Vector3(0.12, 0.18, 0.035), _mat(Color("#d4c8ae"), 0.75))
-	_add_interaction("bath_switch", Vector3(-5.28, 1.35, -2.40), 0.38)
-	_add_static_box("WingDoorwayTrimA", Vector3(-3.02, 1.05, -0.55), Vector3(0.08, 2.10, 0.08), _mat(Color("#342a22"), 0.9))
-	_add_static_box("WingDoorwayTrimB", Vector3(-3.02, 1.05, 0.55), Vector3(0.08, 2.10, 0.08), _mat(Color("#342a22"), 0.9))
-
-func _build_furniture() -> void:
-	# Bedroom layout: bed and nightstand share the north-wall line; wardrobe is flush to west wall.
-	# Keep the central strip (x=-0.55..0.55, z=-0.35..1.55) free for player circulation.
-	_instance_model(MODEL_BED, prop_root, Vector3(-1.78, 0.0, -1.72), Vector3.ONE, 0.0)
-	# Nightstand is beside the bed and shares the same north-wall alignment.
-	_instance_model(MODEL_NIGHTSTAND, prop_root, Vector3(-0.98, 0.0, -2.40), Vector3.ONE, 0.0)
-	_instance_model(MODEL_BEDSIDE_LAMP, prop_root, Vector3(-0.98, 0.50, -2.53), Vector3.ONE, 0.0)
-	_add_omni_light("BedsideNightLight", Vector3(-0.98, 1.10, -2.34), Color("#f4c98a"), 0.34, 2.25)
-	# Wardrobe is flush to the west wall; its door face is rotated toward the room (+X).
-	_instance_model(MODEL_WARDROBE, prop_root, Vector3(-2.66, 0.0, 1.25), Vector3.ONE, PI * 0.5)
-	var curtain_material := _mat(Color("#3d4650"), 0.96)
-	var curtain_left := _instance_model(MODEL_CURTAINS, prop_root, Vector3(-0.67, 0.65, -2.58), Vector3(0.45, 1.0, 1.0), 0.0)
-	var curtain_right := _instance_model(MODEL_CURTAINS, prop_root, Vector3(0.67, 0.65, -2.58), Vector3(0.45, 1.0, 1.0), 0.0)
-	_apply_material_override_recursive(curtain_left, curtain_material)
-	_apply_material_override_recursive(curtain_right, curtain_material)
-	# Desk and chair face each other; monitor/laptop screen faces the seated player from the south.
-	# Desk is tucked against the east wall; the chair remains on the room-facing side.
-	_instance_model(MODEL_DESK, prop_root, Vector3(1.95, 0.0, -0.42), Vector3.ONE, 0.0)
-	_instance_model(MODEL_CHAIR, prop_root, Vector3(1.95, 0.0, 0.55), Vector3.ONE, PI)
-	laptop_open = _instance_model(MODEL_LAPTOP, prop_root, Vector3(1.95, 0.743, -0.42), Vector3.ONE, 0.0)
-	laptop_open.name = "LaptopOpen"
-	_attach_laptop_work_screen()
-	laptop_closed = _make_closed_laptop(Vector3(1.95, 0.761, -0.42))
-	laptop_closed.visible = false
-	_instance_model(MODEL_RUG, prop_root, Vector3(1.95, 0.005, 0.82), Vector3(0.92, 1.0, 0.88), 0.0)
-	# Bookcase moves to the north-east wall section, clear of the desk footprint.
-	_instance_model(MODEL_BOOKSHELF, prop_root, Vector3(1.95, 0.0, -2.38), Vector3.ONE, 0.0)
-	_instance_model(MODEL_AIR_CONDITIONER, prop_root, Vector3(2.78, 2.28, 0.05), Vector3.ONE, -PI * 0.5)
-	var wall_clock_path := "res://assets/imported/furniture_bedroom/LowPolyBedroomPack_v1.0/GLB/wall_clock.glb"
-	_instance_model(wall_clock_path, prop_root, Vector3(2.78, 2.12, -1.72), Vector3.ONE, -PI * 0.5)
-	# Personal storage: no bench or basket in the central walkway.
-	_instance_model(MODEL_DRESSER, prop_root, Vector3(-0.58, 0.0, 2.40), Vector3.ONE, PI)
-	_instance_model(MODEL_ALARM_CLOCK, prop_root, Vector3(-0.38, 0.85, 2.40), Vector3.ONE, PI)
-	_instance_model(MODEL_PLANT_LARGE, prop_root, Vector3(2.22, 0.0, 1.65), Vector3(0.72, 0.72, 0.72), 0.0)
-	# Picture is on the solid rear section of the west wall, not over the passage opening.
-	_instance_model(MODEL_PICTURE_FRAME, prop_root, Vector3(2.76, 1.55, 1.82), Vector3(0.72, 0.72, 0.72), -PI * 0.5)
-	_instance_model(MODEL_AP_MUG, prop_root, Vector3(2.48, 0.752, -0.60), Vector3.ONE, 0.0)
-	_instance_model(MODEL_AP_BOOK_STACK, prop_root, Vector3(-0.80, 0.85, 2.40), Vector3.ONE, PI)
-	var pillow := _instance_model(MODEL_AP_PILLOW, prop_root, Vector3(-1.78, 0.62, -1.42), Vector3.ONE, 0.0)
-	pillow.rotation.x = PI * 0.5
-	# Measured collision proxies; each leaves a clear 0.8 m central walking lane.
-	_add_static_box("BedCollision", Vector3(-1.78, 0.45, -1.72), Vector3(0.96, 0.90, 1.91), _mat(Color(0, 0, 0, 0), 1.0), true, false)
-	_add_static_box("NightstandCollision", Vector3(-0.98, 0.25, -2.40), Vector3(0.46, 0.50, 0.45), _mat(Color(0, 0, 0, 0), 1.0), true, false)
-	_add_static_box("DeskCollision", Vector3(1.95, 0.376, -0.42), Vector3(1.72, 0.752, 0.61), _mat(Color(0, 0, 0, 0), 1.0), true, false)
-	_add_static_box("ChairCollision", Vector3(1.95, 0.47, 0.55), Vector3(0.48, 0.94, 0.55), _mat(Color(0, 0, 0, 0), 1.0), true, false)
-	_add_static_box("BookshelfCollision", Vector3(1.95, 1.095, -2.38), Vector3(0.94, 2.19, 0.34), _mat(Color(0, 0, 0, 0), 1.0), true, false)
-	_add_static_box("WardrobeCollision", Vector3(-2.66, 1.0, 1.25), Vector3(0.66, 2.0, 1.22), _mat(Color(0, 0, 0, 0), 1.0), true, false)
-	_add_static_box("DresserCollision", Vector3(-0.58, 0.425, 2.40), Vector3(1.0, 0.85, 0.49), _mat(Color(0, 0, 0, 0), 1.0), true, false)
-	_add_static_box("PlantCollision", Vector3(2.22, 0.38, 1.65), Vector3(0.38, 0.76, 0.38), _mat(Color(0, 0, 0, 0), 1.0), true, false)
+func _marker_pos(marker_name: String, fallback: Vector3) -> Vector3:
+	var marker := room_root.find_child(marker_name, true, false) as Node3D
+	return marker.global_position if marker != null else fallback
 
 func _build_interactable_props() -> void:
-	# All small personal items are placed on the desktop (top y ~= 0.75 m), not on the floor.
-	# The story phone belongs on the bedside table so Hiếu can reach it after waking.
-	world_phone = _make_phone_prop(Vector3(-0.98, 0.535, -2.25), false)
+	var laptop_pos := laptop_open.global_position if laptop_open != null else Vector3(0.52, 0.778, -2.76)
+
+	# 1. Điện thoại đặt ngay dưới đèn bàn (Z = -2.18), nằm sâu vào mặt bàn không bị sát mép
+	var phone_pos := Vector3(0.74, 0.783, -2.18)
+	world_phone = _make_phone_prop(phone_pos, false)
 	prop_root.add_child(world_phone)
-	phone_world_area = _add_interaction("phone", Vector3(-0.98, 0.72, -2.25), 0.52)
-	var wallet := _instance_model(MODEL_WALLET, prop_root, Vector3(1.30, 0.755, -0.62), Vector3.ONE, 0.0)
+	phone_world_area = _add_interaction("phone", phone_pos + Vector3(0.0, 0.04, 0.0), 0.08)
+
+	var wallet_pos := Vector3(0.76, 0.782, -2.42)
+	var wallet := _instance_model(MODEL_WALLET, prop_root, wallet_pos, Vector3.ONE, 0.0)
 	world_items["wallet"] = wallet
-	_add_interaction("wallet", Vector3(1.30, 0.81, -0.62), 0.68)
-	var key_model := _instance_model(MODEL_KEYS, prop_root, Vector3(2.22, 0.758, -0.48), Vector3.ONE, 0.0)
-	world_items["keys"] = key_model
-	_add_interaction("keys", Vector3(2.22, 0.82, -0.48), 0.95)
-	var id_card := _make_id_card(Vector3(1.30, 0.7535, -0.18))
+	_add_interaction("wallet", wallet_pos + Vector3(0.0, 0.04, 0.0), 0.075)
+
+	var id_card := _make_id_card(wallet_pos + Vector3(0.0, 0.002, 0.15))
 	prop_root.add_child(id_card)
 	# The CCCD belongs inside Hiếu's wallet; it is no longer a separate desk pickup.
 	id_card.visible = false
-	_add_interaction("laptop", Vector3(1.95, 0.93, -0.42), 0.95)
-	_add_interaction("clock", Vector3(2.48, 2.10, 0.10), 0.55)
-	_add_interaction("window", Vector3(0.0, 1.55, -2.42), 1.15)
-	_add_interaction("smoking", Vector3(-0.48, 1.14, -2.39), 0.82)
-	var notebook := _make_world_notebook(Vector3(1.72, 0.775, -0.62))
-	prop_root.add_child(notebook)
-	world_items["notebook"] = notebook
-	_add_interaction("notebook", Vector3(1.72, 0.84, -0.62), 0.72)
-	_add_interaction("door", Vector3(1.65, 1.05, 2.35), 0.78)
+
+	# 2. Laptop chính diện + Con chuột đen rõ ràng ngay bên phải laptop
+	_add_interaction("laptop", laptop_pos + Vector3(0.0, 0.12, 0.0), 0.26)
+	_make_black_mouse(laptop_pos + Vector3(0.08, 0.0, -0.27))
+
+	# 3. Chìa khóa đưa hẳn sang bên phải (trước chậu cây, tách biệt hoàn toàn với chuột và cốc)
+	var keys_pos := laptop_pos + Vector3(0.18, 0.005, -0.56)
+	var key_model := _instance_model(MODEL_KEYS, prop_root, keys_pos, Vector3.ONE, 0.0)
+	world_items["keys"] = key_model
+	_add_interaction("keys", keys_pos + Vector3(0.0, 0.04, 0.0), 0.10)
+
+	var win_node := room_root.find_child("window_frame", true, false) as Node3D
+	var win_pos := win_node.global_position if win_node != null else Vector3(0.10, 1.675, -2.53)
+	_add_interaction("window", Vector3(0.14, 1.75, win_pos.z if win_node == null else -2.53), 0.48)
+
+	var smoke_pos := _marker_pos("Marker_Smoking", Vector3(0.14, 1.01, -2.53))
+	_add_interaction("smoking", smoke_pos + Vector3(0.06, 0.08, 0.0), 0.24)
+
+	if door_body != null:
+		_add_box_interaction("door", door_body, Vector3(0.0, 1.035, -0.403), Vector3(0.11, 2.02, 0.82))
+	else:
+		_add_interaction("door", Vector3(4.67, 1.05, -4.48), 0.45)
+	_build_exit_door_blocker()
+
+	if bath_door_body != null:
+		_add_box_interaction("bath_door", bath_door_body, Vector3(-0.384, 1.01, 0.0), Vector3(0.78, 2.00, 0.11))
+	else:
+		_add_interaction("bath_door", Vector3(3.03, 1.05, -0.10), 0.45)
+
+	var main_sw_pos := _marker_pos("Marker_DoorSwitch", Vector3(4.65, 1.25, -5.08))
+	_add_interaction("main_switch", main_sw_pos, 0.22)
+
+	var bath_sw_pos := _marker_pos("Marker_BathSwitch", Vector3(2.49, 1.25, -0.25))
+	_add_interaction("bath_switch", bath_sw_pos, 0.22)
+
 	_build_smoking_props()
 
 
+func _build_exit_door_blocker() -> void:
+	var blocker := StaticBody3D.new()
+	blocker.name = "ExitDoorwayBlocker"
+	blocker.position = Vector3(4.84, 1.2, -4.49)
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.12, 2.4, 0.92)
+	col.shape = box
+	blocker.add_child(col)
+	room_root.add_child(blocker)
+	var blackout := MeshInstance3D.new()
+	blackout.name = "ExitDoorwayBlackout"
+	blackout.position = Vector3(4.88, 1.1, -4.49)
+	var quad := BoxMesh.new()
+	quad.size = Vector3(0.04, 2.2, 0.96)
+	blackout.mesh = quad
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color.BLACK
+	blackout.material_override = mat
+	room_root.add_child(blackout)
+	var exit_area := _add_box_interaction("exit_doorway", room_root, Vector3(4.82, 1.05, -4.49), Vector3(0.14, 2.05, 0.84))
+	exit_area.monitorable = false
+	exit_area.collision_layer = 0
+
+
 func _build_smoking_props() -> void:
+	var smoke_base := _marker_pos("Marker_Smoking", Vector3(0.14, 1.01, -2.53))
 	window_smoke_pack = Node3D.new()
 	window_smoke_pack.name = "CigarettePackOnSill"
-	window_smoke_pack.position = Vector3(-0.72, 1.08, -2.42)
+	window_smoke_pack.position = smoke_base + Vector3(0.02, 0.07, -0.18)
 	prop_root.add_child(window_smoke_pack)
 	var pack_material := _mat(Color("#d9d1c3"), 0.88)
 	var band_material := _mat(Color("#8c342d"), 0.78)
@@ -699,54 +533,14 @@ func _build_smoking_props() -> void:
 		fallback.rotation_degrees.z = 90.0
 		fallback.material_override = _mat(Color("#e8e1d5"), 0.84)
 		window_smoke_pack.add_child(fallback)
-	window_lighter_prop = _instance_model(MODEL_LIGHTER, prop_root, Vector3(0.12, 1.09, -2.40), Vector3(0.55, 0.55, 0.55), 0.0)
-
-
-func _build_room_lighting() -> void:
-	var moon := DirectionalLight3D.new()
-	moon.name = "ColdMoonlight"
-	moon.rotation_degrees = Vector3(-28.0, 180.0, 0.0)
-	moon.light_color = Color("#91b0d1")
-	moon.light_energy = 0.42
-	moon.shadow_enabled = false
-	room_root.add_child(moon)
-	# A broad cool spotlight starts just inside the window so Compatibility rendering
-	# visibly paints the bed, desk edge and floor rather than leaving the room flat-black.
-	var moon_beam := SpotLight3D.new()
-	moon_beam.name = "MoonlightThroughWindow"
-	moon_beam.position = Vector3(0.0, 2.05, -2.34)
-	room_root.add_child(moon_beam)
-	moon_beam.look_at(Vector3(0.15, 0.12, 0.55), Vector3.UP)
-	moon_beam.light_color = Color("#9fc8ef")
-	moon_beam.light_energy = 2.35
-	moon_beam.light_specular = 0.28
-	moon_beam.spot_range = 6.2
-	moon_beam.spot_angle = 42.0
-	moon_beam.spot_angle_attenuation = 0.72
-	moon_beam.shadow_enabled = false
-	_add_omni_light("BedsideWarmLight", Vector3(-1.06, 0.92, -0.78), Color("#d8a66e"), 0.12, 1.5)
-	_add_omni_light("DeskWorkLight", Vector3(1.34, 1.05, -0.55), Color("#c6a77c"), 0.08, 1.35)
-	_add_omni_light("WindowColdFill", Vector3(0.0, 1.85, -2.18), Color("#6f9fc4"), 0.82, 4.2)
-	var rain_mat := StandardMaterial3D.new()
-	rain_mat.albedo_color = Color(0.45, 0.62, 0.80, 0.34)
-	rain_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rain_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var rain_mesh := BoxMesh.new()
-	rain_mesh.size = Vector3(0.008, 0.18, 0.004)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 13013
-	for index in range(32):
-		var streak := MeshInstance3D.new()
-		streak.mesh = rain_mesh
-		streak.material_override = rain_mat
-		streak.position = Vector3(rng.randf_range(-0.92, 0.92), rng.randf_range(1.12, 2.22), -2.96)
-		streak.rotation.z = rng.randf_range(-0.10, 0.10)
-		room_root.add_child(streak)
+	window_lighter_prop = _instance_model(MODEL_LIGHTER, prop_root, smoke_base + Vector3(0.04, 0.06, 0.18), Vector3(0.55, 0.55, 0.55), 0.0)
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "FirstPersonPlayer"
-	player.position = Vector3(1.95, 0.0, 0.55)
+	var laptop_pos := laptop_open.global_position if laptop_open != null else Vector3(0.52, 0.778, -2.76)
+	player.position = Vector3(laptop_pos.x + 0.52, 0.0, laptop_pos.z)
+	player.rotation.y = PI * 0.5
 	player.floor_snap_length = 0.25
 	player.safe_margin = 0.02
 	room_root.add_child(player)
@@ -765,14 +559,24 @@ func _build_player() -> void:
 	camera.name = "FirstPersonCamera"
 	camera.current = true
 	camera.fov = 72.0
-	# Eye point for the seated work pose: clear the chair back and look directly at the laptop.
-	camera.position = Vector3(0.0, 1.48, 0.0)
-	camera.rotation = Vector3(deg_to_rad(-3.0), 0.0, 0.0)
+	# Eye point for the seated work pose: centered directly in front of laptop & black mouse.
+	camera.position = Vector3(0.0, 1.32, 0.0)
+	camera.rotation = Vector3(deg_to_rad(-16.0), 0.0, 0.0)
 	player.add_child(camera)
 	held_anchor = Node3D.new()
 	held_anchor.name = "HeldItemView"
 	held_anchor.position = Vector3(0.22, -0.16, -0.48)
 	camera.add_child(held_anchor)
+	phone_flashlight = SpotLight3D.new()
+	phone_flashlight.name = "PhoneFlashlight"
+	phone_flashlight.position = Vector3(0.22, -0.14, -0.52)
+	phone_flashlight.light_color = Color("#eef4ff")
+	phone_flashlight.light_energy = 0.0
+	phone_flashlight.spot_range = 15.0
+	phone_flashlight.spot_angle = 38.0
+	phone_flashlight.spot_attenuation = 1.2
+	phone_flashlight.shadow_enabled = true
+	camera.add_child(phone_flashlight)
 	target_marker = MeshInstance3D.new()
 	target_marker.name = "InteractionTargetMarker"
 	var marker_mesh := SphereMesh.new()
@@ -812,10 +616,19 @@ func _build_audio() -> void:
 	walk_steps_player = _new_audio_player("UserWalkingFootsteps")
 	run_steps_player = _new_audio_player("UserRunningFootsteps")
 	door_jam_player = _new_audio_player("DoorWoodJam")
-	_load_one_shot(door_jam_player, AUDIO_DOOR_JAM, -1.5)
+	_load_one_shot(door_jam_player, AUDIO_DOOR_JAM, 4.0)
+	switch_click_player = _new_audio_player("LightSwitchClick")
+	switch_click_player.stream = _make_switch_click_stream()
+	switch_click_player.volume_db = -3.0
+	door_open_player = _new_audio_player("DoorOpenCreak")
+	if ResourceLoader.exists("res://assets/audio/opening/moCua.wav"):
+		_load_one_shot(door_open_player, "res://assets/audio/opening/moCua.wav", 0.0)
+	else:
+		door_open_player.stream = _make_door_open_stream()
+		door_open_player.volume_db = -2.0
 	cat_window_player = AudioStreamPlayer3D.new()
 	cat_window_player.name = "CatOutsideWindow"
-	cat_window_player.position = Vector3(-1.25, 0.55, -3.25)
+	cat_window_player.position = Vector3(-0.35, 1.55, -2.53)
 	cat_window_player.volume_db = -9.0
 	cat_window_player.max_distance = 12.0
 	cat_window_player.unit_size = 3.0
@@ -929,7 +742,7 @@ func _build_ui() -> void:
 	title_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_card.add_child(title_back)
 	var title := Label.new()
-	title.text = "HIẾU — 27 TUỔI"
+	title.text = "MỞ ĐẦU"
 	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	title.position = Vector2(-450, -52)
 	title.size = Vector2(900, 86)
@@ -946,6 +759,7 @@ func _build_ui() -> void:
 	line.color = GOLD
 	title_card.add_child(line)
 	target_prompt = Label.new()
+	target_prompt.z_index = 20
 	target_prompt.anchor_left = 0.5
 	target_prompt.anchor_right = 0.5
 	target_prompt.anchor_top = 0.84
@@ -1189,7 +1003,7 @@ func _build_phone_ui(parent: Control) -> void:
 	phone_page_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(phone_page_title)
 	var close_button := Button.new()
-	close_button.text = "F  ·  ĐÓNG"
+	close_button.text = "ĐÓNG"
 	close_button.pressed.connect(_close_phone)
 	_style_phone_button(close_button, false)
 	top.add_child(close_button)
@@ -1239,14 +1053,15 @@ func _phone_clear_content() -> void:
 		child.queue_free()
 
 
-func _open_phone() -> void:
-	if not inventory_items.has("phone") or current_held_item != "phone" or game_state != "free":
+func _open_phone(skip_held_check: bool = false) -> void:
+	if not inventory_items.has("phone") or (not skip_held_check and current_held_item != "phone") or game_state != "free":
 		_set_prompt("HÃY CẦM ĐIỆN THOẠI TRÊN TAY TRƯỚC")
 		return
 	phone_open = true
 	phone_root.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_phone_show_home()
+	_set_prompt("CHUỘT PHẢI · ĐÓNG ĐIỆN THOẠI")
 
 
 func _close_phone() -> void:
@@ -1255,6 +1070,7 @@ func _close_phone() -> void:
 		phone_root.visible = false
 	if not is_paused and not inventory_open:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_set_prompt(_held_item_hint(current_held_item) if game_state == "free" and not current_held_item.is_empty() else "")
 
 
 func _phone_show_home() -> void:
@@ -1353,35 +1169,78 @@ func _phone_show_messages() -> void:
 	_phone_clear_content()
 	phone_page_title.text = "TIN NHẮN"
 	_phone_add_back_button()
+	var list_box := VBoxContainer.new()
+	list_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_box.add_theme_constant_override("separation", 10)
+	phone_content.add_child(list_box)
+	var threads := [
+		["ba", "BA", "Từ giờ chuyện trong nhà không cần mày xen vào."],
+		["trang", "TRANG", "Khi nào anh đọc được tin nhắn thì gọi cho em nhé."]
+	]
+	for t in threads:
+		var btn := Button.new()
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.custom_minimum_size = Vector2(0, 82)
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.text = "%s\n%s" % [str(t[1]), str(t[2])]
+		btn.add_theme_font_override("font", load(FONT_UI) as Font)
+		btn.add_theme_font_size_override("font_size", 15)
+		btn.pressed.connect(_phone_open_chat.bind(str(t[0])))
+		_style_phone_button(btn, false)
+		list_box.add_child(btn)
+
+
+func _phone_open_chat(thread_id: String) -> void:
+	_phone_clear_content()
+	phone_page_title.text = "TIN NHẮN · BA" if thread_id == "ba" else "TIN NHẮN · TRANG"
+	var back := Button.new()
+	back.text = "← DANH SÁCH TIN NHẮN"
+	back.custom_minimum_size = Vector2(0, 44)
+	back.pressed.connect(_phone_show_messages)
+	_style_phone_button(back, false)
+	phone_content.add_child(back)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	phone_content.add_child(scroll)
 	var messages := VBoxContainer.new()
 	messages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	messages.add_theme_constant_override("separation", 12)
+	messages.add_theme_constant_override("separation", 10)
 	scroll.add_child(messages)
-	for item in [
+	var chat_items := [
 		["BA", "Mày đã chọn rời khỏi nhà thì đừng quay về khi chưa biết mình sai ở đâu.", false],
 		["HIẾU", "Con không muốn cãi nhau thêm nữa. Con cần thời gian.", true],
-		["BA", "Từ giờ chuyện trong nhà không cần mày xen vào.", false],
-		["TRANG", "Anh Hiếu ơi, em vẫn giữ số điện thoại cũ của anh." , false],
+		["BA", "Từ giờ chuyện trong nhà không cần mày xen vào.", false]
+	] if thread_id == "ba" else [
+		["TRANG", "Anh Hiếu ơi, em vẫn giữ số điện thoại cũ của anh.", false],
 		["TRANG", "Em nhớ anh. Nhà mình lâu rồi không còn như trước nữa.", false],
 		["TRANG", "Khi nào anh đọc được tin nhắn thì gọi cho em nhé.", false]
-	]:
+	]
+	for item in chat_items:
+		var is_hieu := bool(item[2])
+		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if is_hieu:
+			var left_spacer := Control.new()
+			left_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			left_spacer.size_flags_stretch_ratio = 0.28
+			row.add_child(left_spacer)
 		var bubble := PanelContainer.new()
+		bubble.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bubble.size_flags_stretch_ratio = 0.72
 		var bubble_style := StyleBoxFlat.new()
-		bubble_style.bg_color = Color("#283b50") if bool(item[2]) else Color("#292b2d")
-		bubble_style.set_corner_radius_all(10)
+		bubble_style.bg_color = Color("#1e4976") if is_hieu else Color("#292b2d")
+		bubble_style.set_corner_radius_all(12)
 		bubble_style.content_margin_left = 12
 		bubble_style.content_margin_right = 12
-		bubble_style.content_margin_top = 9
-		bubble_style.content_margin_bottom = 9
+		bubble_style.content_margin_top = 8
+		bubble_style.content_margin_bottom = 8
 		bubble.add_theme_stylebox_override("panel", bubble_style)
 		var text_column := VBoxContainer.new()
 		var sender := Label.new()
 		sender.text = str(item[0])
 		sender.add_theme_font_override("font", load(FONT_UI_BOLD) as Font)
-		sender.add_theme_color_override("font_color", GOLD)
+		sender.add_theme_font_size_override("font_size", 12)
+		sender.add_theme_color_override("font_color", GOLD if not is_hieu else Color("#b8dcff"))
 		text_column.add_child(sender)
 		var body := Label.new()
 		body.text = str(item[1])
@@ -1391,7 +1250,13 @@ func _phone_show_messages() -> void:
 		body.add_theme_color_override("font_color", TEXT)
 		text_column.add_child(body)
 		bubble.add_child(text_column)
-		messages.add_child(bubble)
+		row.add_child(bubble)
+		if not is_hieu:
+			var right_spacer := Control.new()
+			right_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			right_spacer.size_flags_stretch_ratio = 0.28
+			row.add_child(right_spacer)
+		messages.add_child(row)
 
 
 func _phone_show_music() -> void:
@@ -1596,9 +1461,9 @@ func _build_inventory_ui(parent: Control) -> void:
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	left.add_child(grid)
-	var slot_names := ["ĐIỆN THOẠI", "VÍ TIỀN", "CHÌA KHÓA", "BAO THUỐC", "BẬT LỬA", "SỔ TAY"]
-	var slot_ids := ["phone", "wallet", "keys", "cigarettes", "lighter", "notebook"]
-	var slot_icons := [ICON_PHONE, ICON_WALLET, ICON_KEYS, "", "", ""]
+	var slot_names := ["ĐIỆN THOẠI", "VÍ TIỀN", "CHÌA KHÓA", "THUỐC LÁ & BẬT LỬA"]
+	var slot_ids := ["phone", "wallet", "keys", "cigarettes"]
+	var slot_icons := [ICON_PHONE, ICON_WALLET, ICON_KEYS, ""]
 	for index in range(slot_ids.size()):
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(145, 104)
@@ -1617,13 +1482,15 @@ func _build_inventory_ui(parent: Control) -> void:
 		button.add_theme_stylebox_override("normal", _ui_button_style(false))
 		button.add_theme_stylebox_override("hover", _ui_button_style(true))
 		button.pressed.connect(_select_inventory_slot.bind(str(slot_ids[index])))
+		button.gui_input.connect(_on_inventory_slot_gui_input.bind(str(slot_ids[index])))
 		grid.add_child(button)
 		inventory_slot_buttons.append(button)
 	var scroll_hint := Label.new()
-	scroll_hint.text = "LĂN CHUỘT ĐỂ CHUYỂN  ·  LẤY ĐỂ CẦM  ·  F ĐỂ DÙNG  ·  E ĐỂ TƯƠNG TÁC"
-	scroll_hint.add_theme_font_override("font", load(FONT_UI) as Font)
-	scroll_hint.add_theme_font_size_override("font_size", 12)
-	scroll_hint.add_theme_color_override("font_color", MUTED)
+	scroll_hint.text = "Nhấp đúp chuột để đọc/cầm đồ vật, chuột trái để dùng, chuột phải để cất"
+	scroll_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	scroll_hint.add_theme_font_override("font", load(FONT_UI_BOLD) as Font)
+	scroll_hint.add_theme_font_size_override("font_size", 15)
+	scroll_hint.add_theme_color_override("font_color", Color.WHITE)
 	left.add_child(scroll_hint)
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1656,11 +1523,11 @@ func _build_inventory_ui(parent: Control) -> void:
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 10)
 	right.add_child(actions)
-	var take := _make_ui_button("LẤY", Callable(self, "_inventory_take"))
-	var stow := _make_ui_button("CẤT", Callable(self, "_inventory_stow"))
-	var inspect := _make_ui_button("XEM", Callable(self, "_inventory_inspect"))
-	actions.add_child(take)
-	actions.add_child(stow)
+	var primary_btn := _make_ui_button("CẦM TRÊN TAY", Callable(self, "_inventory_primary_action"))
+	primary_btn.name = "InventoryPrimaryButton"
+	var inspect := _make_ui_button("XEM CHI TIẾT", Callable(self, "_inventory_inspect"))
+	inspect.name = "InventoryInspectButton"
+	actions.add_child(primary_btn)
 	actions.add_child(inspect)
 	_refresh_inventory_ui()
 
@@ -1805,8 +1672,8 @@ func _update_notebook_pages() -> void:
 	notebook_page_counter.text = "TRANG %d–%d / %d" % [left_index + 1, mini(right_index + 1, pages.size()), pages.size()]
 
 
-func _open_notebook() -> void:
-	if current_held_item != "notebook" or notebook_panel == null:
+func _open_notebook(skip_held_check: bool = false) -> void:
+	if (not skip_held_check and current_held_item != "notebook") or notebook_panel == null:
 		_set_prompt("CẦN CẦM SỔ TAY HƯỚNG DẪN TRÊN TAY")
 		return
 	notebook_open = true
@@ -1814,6 +1681,7 @@ func _open_notebook() -> void:
 	_update_notebook_pages()
 	notebook_panel.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_set_prompt("LĂN CHUỘT · LẬT TRANG     |     CHUỘT PHẢI · ĐÓNG SỔ TAY")
 
 
 func _close_notebook() -> void:
@@ -1822,6 +1690,7 @@ func _close_notebook() -> void:
 		notebook_panel.visible = false
 	if not inventory_open and not is_paused:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_set_prompt(_held_item_hint(current_held_item) if game_state == "free" and not current_held_item.is_empty() else "")
 
 
 func _change_notebook_page(direction: int) -> void:
@@ -1980,7 +1849,7 @@ func _show_story_narration() -> void:
 			keyboard_player.play()
 	dialogue_label.visible_characters = 0
 	narration_typing = true
-	_set_prompt("CHỮ ĐANG HIỆN DẦN  ·  NHẤN E HOẶC CHUỘT TRÁI ĐỂ HIỆN HẾT")
+	_set_prompt("NHẤN SPACE, CHUỘT TRÁI HOẶC E ĐỂ TUA NHANH")
 	if subtitle_tween != null and subtitle_tween.is_running():
 		subtitle_tween.kill()
 	subtitle_tween = create_tween()
@@ -1989,7 +1858,7 @@ func _show_story_narration() -> void:
 	subtitle_tween.finished.connect(func():
 		narration_typing = false
 		if story_intro_active and game_state == "narration":
-			_set_prompt("NHẤN E HOẶC CHUỘT TRÁI ĐỂ TIẾP TỤC")
+			_set_prompt("NHẤN SPACE, CHUỘT TRÁI HOẶC E ĐỂ TIẾP TỤC")
 	)
 	if game_state in ["narration", "work"] and keyboard_player != null and keyboard_player.stream != null and not keyboard_player.playing:
 		keyboard_player.play()
@@ -2154,13 +2023,46 @@ func _make_phone_prop(position_value: Vector3, held: bool) -> Node3D:
 	screen.mesh = screen_mesh
 	screen.position = Vector3(0.0, 0.0, 0.0060) if held else Vector3(0.0, 0.0058, 0.0)
 	var screen_material := StandardMaterial3D.new()
-	var screen_path := "res://assets/props/opening/phone_active_call_screen.png" if held else "res://assets/props/opening/phone_incoming_screen.png"
-	screen_material.albedo_texture = load(screen_path) as Texture2D
-	screen_material.roughness = 0.22
-	screen_material.metallic = 0.05
-	screen_material.emission_enabled = true
-	screen_material.emission = Color("#16243a")
-	screen_material.emission_energy_multiplier = 0.28
+	if held:
+		var is_trang_call := _is_trang_call_screen_active()
+		var call_tex := load("res://assets/props/opening/phone_active_call_screen.png") as Texture2D
+		screen.name = "PhoneScreenMesh"
+		screen_material.albedo_color = Color.WHITE if is_trang_call else Color("#182433")
+		screen_material.albedo_texture = call_tex if is_trang_call else null
+		screen_material.roughness = 0.22
+		screen_material.metallic = 0.05
+		screen_material.emission_enabled = true
+		screen_material.emission_texture = call_tex if is_trang_call else null
+		screen_material.emission = Color("#243b55") if is_trang_call else Color("#1e3148")
+		screen_material.emission_energy_multiplier = 0.45
+		var caller_name := Label3D.new()
+		caller_name.name = "CallerNameLabel"
+		caller_name.text = "Trang"
+		caller_name.position = Vector3(0.0, 0.024, 0.0072)
+		caller_name.font_size = 56
+		caller_name.pixel_size = 0.00026
+		caller_name.modulate = Color("#f7f4ee")
+		caller_name.outline_size = 6
+		caller_name.shaded = false
+		caller_name.visible = is_trang_call
+		root.add_child(caller_name)
+		var call_status := Label3D.new()
+		call_status.name = "CallStatusLabel"
+		call_status.text = "Đang gọi..."
+		call_status.position = Vector3(0.0, 0.006, 0.0072)
+		call_status.font_size = 34
+		call_status.pixel_size = 0.00024
+		call_status.modulate = Color("#8ee3a1")
+		call_status.outline_size = 4
+		call_status.shaded = false
+		call_status.visible = is_trang_call
+		root.add_child(call_status)
+	else:
+		# Màn hình điện thoại trên bàn tắt đen hoàn toàn (không hiện gì)
+		screen_material.albedo_color = Color("#06080b")
+		screen_material.roughness = 0.16
+		screen_material.metallic = 0.10
+		screen_material.emission_enabled = false
 	screen.material_override = screen_material
 	root.add_child(screen)
 	# Earpiece and front camera are placed on the upper bezel in both orientations.
@@ -2195,19 +2097,51 @@ func _make_closed_laptop(position_value: Vector3) -> Node3D:
 	var root := Node3D.new()
 	root.name = "LaptopClosed"
 	root.position = position_value
+	root.rotation_degrees.y = 0.0
+	var metal_dark := _mat(Color("#1f2329"), 0.38, 0.55)
+	var lid_metal := _mat(Color("#2a3038"), 0.34, 0.58)
+	var hinge_mat := _mat(Color("#0e1014"), 0.65, 0.15)
+	var logo_mat := _mat(Color("#8c96a4"), 0.22, 0.85)
+	# Lower laptop chassis
 	var base := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.319, 0.018, 0.251)
-	base.mesh = mesh
-	base.material_override = _mat(Color("#4b5159"), 0.44, 0.45)
+	var base_mesh := BoxMesh.new()
+	base_mesh.size = Vector3(0.24, 0.011, 0.36)
+	base.mesh = base_mesh
+	base.position.y = 0.0055
+	base.material_override = metal_dark
 	root.add_child(base)
-	var edge := MeshInstance3D.new()
-	var edge_mesh := BoxMesh.new()
-	edge_mesh.size = Vector3(0.29, 0.002, 0.228)
-	edge.mesh = edge_mesh
-	edge.position.y = 0.010
-	edge.material_override = _mat(Color("#9b9da1"), 0.35, 0.42)
-	root.add_child(edge)
+	# Rear hinge cylinder/bar (clearly reads as a laptop hinge)
+	var hinge := MeshInstance3D.new()
+	var hinge_mesh := BoxMesh.new()
+	hinge_mesh.size = Vector3(0.022, 0.014, 0.345)
+	hinge.mesh = hinge_mesh
+	hinge.position = Vector3(-0.112, 0.011, 0.0)
+	hinge.material_override = hinge_mat
+	root.add_child(hinge)
+	# Closed upper lid
+	var lid := MeshInstance3D.new()
+	var lid_mesh := BoxMesh.new()
+	lid_mesh.size = Vector3(0.24, 0.008, 0.36)
+	lid.mesh = lid_mesh
+	lid.position.y = 0.016
+	lid.material_override = lid_metal
+	root.add_child(lid)
+	# Metallic brand emblem on the lid
+	var logo := MeshInstance3D.new()
+	var logo_mesh := BoxMesh.new()
+	logo_mesh.size = Vector3(0.032, 0.002, 0.032)
+	logo.mesh = logo_mesh
+	logo.position = Vector3(0.0, 0.0205, 0.0)
+	logo.material_override = logo_mat
+	root.add_child(logo)
+	# Front thumb-opening notch
+	var notch := MeshInstance3D.new()
+	var notch_mesh := BoxMesh.new()
+	notch_mesh.size = Vector3(0.006, 0.004, 0.075)
+	notch.mesh = notch_mesh
+	notch.position = Vector3(0.119, 0.011, 0.0)
+	notch.material_override = hinge_mat
+	root.add_child(notch)
 	prop_root.add_child(root)
 	return root
 
@@ -2216,35 +2150,60 @@ func _make_world_notebook(position_value: Vector3) -> Node3D:
 	var root := Node3D.new()
 	root.name = "HandbookOnDesk"
 	root.position = position_value
-	root.rotation_degrees.y = -12.0
+	root.rotation_degrees.y = -8.0
 	var cover := MeshInstance3D.new()
 	var cover_mesh := BoxMesh.new()
-	cover_mesh.size = Vector3(0.16, 0.025, 0.21)
+	cover_mesh.size = Vector3(0.15, 0.020, 0.20)
 	cover.mesh = cover_mesh
-	cover.material_override = _mat(Color("#49352a"), 0.92)
+	cover.position.y = 0.010
+	cover.material_override = _mat(Color("#eceae4"), 0.88)
 	root.add_child(cover)
 	var pages := MeshInstance3D.new()
 	var pages_mesh := BoxMesh.new()
-	pages_mesh.size = Vector3(0.15, 0.018, 0.20)
+	pages_mesh.size = Vector3(0.144, 0.008, 0.192)
 	pages.mesh = pages_mesh
-	pages.position.y = 0.013
-	pages.material_override = _mat(Color("#e5dcc8"), 0.98)
+	pages.position.y = 0.022
+	pages.material_override = _mat(Color("#f4f2ec"), 0.92)
 	root.add_child(pages)
 	var spine := MeshInstance3D.new()
 	var spine_mesh := BoxMesh.new()
-	spine_mesh.size = Vector3(0.018, 0.028, 0.21)
+	spine_mesh.size = Vector3(0.014, 0.024, 0.20)
 	spine.mesh = spine_mesh
-	spine.position.x = -0.071
-	spine.material_override = _mat(Color("#241b17"), 0.92)
+	spine.position = Vector3(-0.068, 0.012, 0.0)
+	spine.material_override = _mat(Color("#2a2420"), 0.90)
 	root.add_child(spine)
-	var title := Label3D.new()
-	title.text = "SO TAY HUONG DAN"
-	title.font_size = 22
-	title.pixel_size = 0.00055
-	title.position = Vector3(0.0, 0.027, 0.0)
-	title.rotation_degrees.x = -90.0
-	title.modulate = Color("#e8d6b5")
-	root.add_child(title)
+	return root
+
+
+func _make_black_mouse(position_value: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.name = "DeskMouseBlack"
+	root.position = position_value
+	var body := MeshInstance3D.new()
+	var body_mesh := BoxMesh.new()
+	body_mesh.size = Vector3(0.105, 0.028, 0.062)
+	body.mesh = body_mesh
+	body.position.y = 0.014
+	body.material_override = _mat(Color("#101216"), 0.36, 0.15)
+	root.add_child(body)
+	var dome := MeshInstance3D.new()
+	var dome_mesh := BoxMesh.new()
+	dome_mesh.size = Vector3(0.088, 0.010, 0.056)
+	dome.mesh = dome_mesh
+	dome.position.y = 0.030
+	dome.material_override = _mat(Color("#15181d"), 0.32, 0.18)
+	root.add_child(dome)
+	var wheel := MeshInstance3D.new()
+	var wheel_mesh := CylinderMesh.new()
+	wheel_mesh.top_radius = 0.007
+	wheel_mesh.bottom_radius = 0.007
+	wheel_mesh.height = 0.006
+	wheel.mesh = wheel_mesh
+	wheel.rotation.x = PI * 0.5
+	wheel.position = Vector3(-0.028, 0.033, 0.0)
+	wheel.material_override = _mat(Color("#2c313a"), 0.45, 0.35)
+	root.add_child(wheel)
+	prop_root.add_child(root)
 	return root
 
 
@@ -2280,39 +2239,6 @@ func _mat(color: Color, roughness_value: float = 0.8, metallic_value: float = 0.
 	return material
 
 
-func _add_visual_box(node_name: String, position_value: Vector3, size_value: Vector3, material: Material) -> MeshInstance3D:
-	var mesh_instance := MeshInstance3D.new()
-	mesh_instance.name = node_name
-	var mesh := BoxMesh.new()
-	mesh.size = size_value
-	mesh_instance.mesh = mesh
-	mesh_instance.position = position_value
-	mesh_instance.material_override = material
-	room_root.add_child(mesh_instance)
-	return mesh_instance
-
-
-func _add_static_box(node_name: String, position_value: Vector3, size_value: Vector3, material: Material, with_collision: bool = true, with_visual: bool = true) -> StaticBody3D:
-	var body := StaticBody3D.new()
-	body.name = node_name
-	body.position = position_value
-	room_root.add_child(body)
-	if with_visual:
-		var mesh_instance := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = size_value
-		mesh_instance.mesh = mesh
-		mesh_instance.material_override = material
-		body.add_child(mesh_instance)
-	if with_collision:
-		var collision := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = size_value
-		collision.shape = shape
-		body.add_child(collision)
-	return body
-
-
 func _find_skeleton_in(node: Node) -> Skeleton3D:
 	if node is Skeleton3D:
 		return node as Skeleton3D
@@ -2340,13 +2266,6 @@ func _instance_model(path: String, parent: Node3D, position_value: Vector3, scal
 	instance.rotation.y = rotation_y
 	parent.add_child(instance)
 	return instance
-
-
-func _apply_material_override_recursive(node: Node, material: Material) -> void:
-	if node is MeshInstance3D:
-		(node as MeshInstance3D).material_override = material
-	for child in node.get_children():
-		_apply_material_override_recursive(child, material)
 
 
 func _add_omni_light(node_name: String, position_value: Vector3, color_value: Color, energy_value: float, range_value: float) -> OmniLight3D:
@@ -2380,7 +2299,102 @@ func _add_interaction(action_id: String, position_value: Vector3, radius: float)
 	return area
 
 
+func _add_box_interaction(action_id: String, parent_node: Node3D, local_pos: Vector3, box_size: Vector3) -> Area3D:
+	var area := Area3D.new()
+	area.name = "Interaction_" + action_id
+	area.collision_layer = 2
+	area.collision_mask = 0
+	area.monitoring = false
+	area.monitorable = true
+	area.position = local_pos
+	area.set_meta("action_id", action_id)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = box_size
+	shape.shape = box
+	area.add_child(shape)
+	parent_node.add_child(area)
+	interactables[action_id] = area
+	return area
+
+
+func _is_trang_call_screen_active() -> bool:
+	return game_state in ["phone_call", "callback_wait", "callback"]
+
+
+func _update_held_phone_screen() -> void:
+	if held_visual == null or not is_instance_valid(held_visual):
+		return
+	var is_trang_call := _is_trang_call_screen_active()
+	var caller_name := held_visual.get_node_or_null("CallerNameLabel") as Label3D
+	if caller_name != null:
+		caller_name.visible = is_trang_call
+	var call_status := held_visual.get_node_or_null("CallStatusLabel") as Label3D
+	if call_status != null:
+		call_status.visible = is_trang_call
+		call_status.text = "Đang gọi lại..." if game_state == "callback" else "Đang gọi..."
+	var screen_mesh := held_visual.get_node_or_null("PhoneScreenMesh") as MeshInstance3D
+	if screen_mesh != null and screen_mesh.material_override is StandardMaterial3D:
+		var mat := screen_mesh.material_override as StandardMaterial3D
+		var call_tex := load("res://assets/props/opening/phone_active_call_screen.png") as Texture2D if is_trang_call else null
+		mat.albedo_color = Color.WHITE if is_trang_call else Color("#182433")
+		mat.albedo_texture = call_tex
+		mat.emission_texture = call_tex
+		mat.emission = Color("#243b55") if is_trang_call else Color("#1e3148")
+
+
 func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause"):
+		if inspection_panel != null and inspection_panel.visible:
+			inspection_panel.visible = false
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if inventory_open else Input.MOUSE_MODE_CAPTURED
+		elif inventory_open:
+			_close_inventory()
+		elif is_paused:
+			_resume_game()
+		else:
+			_pause_game()
+		get_viewport().set_input_as_handled()
+		return
+	# Catch narration skip (Space or Left Mouse Button anywhere on screen) before UI controls consume it.
+	if game_state == "narration" and not is_paused:
+		var key_ev := event as InputEventKey
+		var mouse_ev := event as InputEventMouseButton
+		var is_space := key_ev != null and key_ev.pressed and not key_ev.echo and key_ev.keycode == KEY_SPACE
+		var is_left_click := mouse_ev != null and mouse_ev.pressed and mouse_ev.button_index == MOUSE_BUTTON_LEFT
+		if is_space or is_left_click or event.is_action_pressed("interact"):
+			if narration_typing:
+				if subtitle_tween != null and subtitle_tween.is_running():
+					subtitle_tween.kill()
+				dialogue_label.visible_characters = -1
+				narration_typing = false
+				_set_prompt("NHẤN SPACE, CHUỘT TRÁI HOẶC E ĐỂ TIẾP TỤC")
+			else:
+				_advance_story_narration()
+			get_viewport().set_input_as_handled()
+			return
+	# Catch Right Mouse Button to close any open item/reading UI (phone, wallet, notebook, inspection).
+	if not is_paused and event is InputEventMouseButton:
+		var rmb := event as InputEventMouseButton
+		if rmb.pressed and rmb.button_index == MOUSE_BUTTON_RIGHT:
+			if phone_open:
+				_close_phone()
+				get_viewport().set_input_as_handled()
+				return
+			if wallet_open:
+				_close_wallet()
+				get_viewport().set_input_as_handled()
+				return
+			if notebook_open:
+				_close_notebook()
+				get_viewport().set_input_as_handled()
+				return
+			if inspection_panel != null and inspection_panel.visible:
+				inspection_panel.visible = false
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if inventory_open else Input.MOUSE_MODE_CAPTURED
+				_set_prompt(_held_item_hint(current_held_item) if game_state == "free" and not current_held_item.is_empty() else "")
+				get_viewport().set_input_as_handled()
+				return
 	# Catch TAB before GUI controls consume keyboard input, so the inventory
 	# can always be closed with the same key that opened it.
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
@@ -2415,18 +2429,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return_scene_click_received = true
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("pause"):
-		if inspection_panel.visible:
-			inspection_panel.visible = false
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if inventory_open else Input.MOUSE_MODE_CAPTURED
-		elif inventory_open:
-			_close_inventory()
-		elif is_paused:
-			_resume_game()
-		else:
-			_pause_game()
-		get_viewport().set_input_as_handled()
-		return
 	if is_paused or inspection_panel.visible:
 		return
 	if notebook_open:
@@ -2442,16 +2444,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		return
 	if game_state == "narration":
-		if event.is_action_pressed("interact") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
-			if narration_typing:
-				if subtitle_tween != null and subtitle_tween.is_running():
-					subtitle_tween.kill()
-				dialogue_label.visible_characters = -1
-				narration_typing = false
-				_set_prompt("NHẤN E HOẶC CHUỘT TRÁI ĐỂ TIẾP TỤC")
-			else:
-				_advance_story_narration()
-			get_viewport().set_input_as_handled()
 		return
 	if inventory_open:
 		if event is InputEventMouseButton and event.pressed:
@@ -2464,42 +2456,93 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact"):
 		_handle_interaction()
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_C and is_sitting_on_bed and game_state in ["phone_wait", "phone_call", "callback_wait"]:
+		_stand_up_from_bed()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_H and game_state == "free" and not current_held_item.is_empty():
+		_inventory_stow()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and game_state == "free":
+		var mouse_btn := event as InputEventMouseButton
+		if mouse_btn.button_index == MOUSE_BUTTON_LEFT and not current_held_item.is_empty():
+			_use_held_item()
+			get_viewport().set_input_as_handled()
+		elif mouse_btn.button_index == MOUSE_BUTTON_RIGHT and not current_held_item.is_empty():
+			_inventory_stow()
+			get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F and game_state == "free":
-		if current_held_item == "phone":
-			_open_phone()
-		elif current_held_item == "wallet":
-			_open_wallet()
-		elif current_held_item == "notebook":
-			_open_notebook()
-		else:
-			_toggle_lighter_and_smoke()
+		_toggle_phone_flashlight()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
-		if game_state != "cinematic" and game_state != "phone_call":
+		if not game_state in ["cinematic", "phone_call", "transition_sleep", "sleeping", "nightmare", "waking", "return_decision"] and not window_audio_focus_locked:
 			player.rotate_y(-motion.relative.x * mouse_sensitivity)
 			camera.rotate_x(-motion.relative.y * mouse_sensitivity)
 			camera.rotation.x = clampf(camera.rotation.x, deg_to_rad(-75.0), deg_to_rad(75.0))
 
 
-func _toggle_lighter_and_smoke() -> void:
-	if current_held_item == "lighter":
-		lighter_is_lit = not lighter_is_lit
-		_update_held_lighter_flame()
-		_set_prompt("BẬT LỬA ĐÃ CHÂM" if lighter_is_lit else "ĐÃ TẮT BẬT LỬA")
+func _toggle_phone_flashlight() -> void:
+	if game_state != "free" or phone_flashlight == null:
 		return
+	if not inventory_items.has("phone"):
+		_set_prompt("CẦN NHẶT ĐIỆN THOẠI TRƯỚC")
+		return
+	phone_flashlight_on = not phone_flashlight_on
+	phone_flashlight.light_energy = 4.2 if phone_flashlight_on else 0.0
+	_play_light_switch_click()
+	if not current_held_item.is_empty():
+		_set_prompt(_held_item_hint(current_held_item))
+
+
+func _use_held_item(_prefer_lighter_toggle: bool = false) -> void:
+	if current_held_item == "phone":
+		_open_phone()
+	elif current_held_item == "wallet":
+		_open_wallet()
+	elif current_held_item == "notebook":
+		_open_notebook()
+	elif current_held_item == "keys":
+		return
+	else:
+		_toggle_lighter_and_smoke()
+
+
+func _toggle_lighter_and_smoke() -> void:
 	if current_held_item == "cigarettes":
-		if not lighter_is_lit:
-			_set_prompt("CẦN CẦM BẬT LỬA VÀ CHÂM TRƯỚC")
-			return
 		if survival != null and survival.call("use_cigarette", true):
+			_trigger_cigarette_puff_fx()
 			_update_survival_hud()
 			_update_mental_effects()
-			_set_prompt("HIẾU RÍT MỘT HƠI THUỐC. NHẤN F ĐỂ TIẾP TỤC")
+			_set_prompt("HIẾU RÍT MỘT HƠI THUỐC  ·  CHUỘT TRÁI ĐỂ HÚT TIẾP  ·  CHUỘT PHẢI ĐỂ CẤT")
 		else:
 			_set_prompt("KHÔNG CÒN THUỐC LÁ")
 		return
-	_set_prompt("MỞ TÚI TAB, CHỌN BẬT LỬA HOẶC THUỐC LÁ")
+	_set_prompt("MỞ TÚI TAB, CHỌN THUỐC LÁ & BẬT LỬA")
+
+
+func _trigger_cigarette_puff_fx() -> void:
+	if held_visual == null or not is_instance_valid(held_visual):
+		return
+	var ember := held_visual.find_child("HeldCigaretteEmber", true, false) as MeshInstance3D
+	if ember != null and ember.material_override is StandardMaterial3D:
+		var mat := ember.material_override as StandardMaterial3D
+		mat.emission_energy_multiplier = 7.5
+		var mat_tween := create_tween()
+		mat_tween.tween_property(mat, "emission_energy_multiplier", 1.2, 1.5).set_trans(Tween.TRANS_SINE)
+	var glow := held_visual.find_child("HeldEmberGlow", true, false) as OmniLight3D
+	if glow != null:
+		glow.light_energy = 1.15
+		var glow_tween := create_tween()
+		glow_tween.tween_property(glow, "light_energy", 0.0, 1.5).set_trans(Tween.TRANS_SINE)
+	var smoke := held_visual.find_child("HeldCigaretteSmoke", true, false) as GPUParticles3D
+	if smoke != null:
+		smoke.emitting = false
+		smoke.restart()
+		smoke.emitting = true
+		get_tree().create_timer(2.6, false).timeout.connect(func():
+			if is_instance_valid(smoke):
+				smoke.emitting = false
+		)
 
 
 func _update_held_lighter_flame() -> void:
@@ -2562,9 +2605,11 @@ func _update_held_lighter_flame() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if is_paused or get_tree().paused:
+		return
 	if player == null:
 		return
-	if game_state == "free" and not is_paused and not inventory_open and not phone_open and not cinematic_active:
+	if player_can_move and not window_audio_focus_locked and game_state in ["free", "phone_wait"] and not is_paused and not inventory_open and not phone_open and not cinematic_active:
 		var input_vector := Vector2.ZERO
 		input_vector.y = float(Input.is_action_pressed("move_back")) - float(Input.is_action_pressed("move_forward"))
 		input_vector.x = float(Input.is_action_pressed("move_right")) - float(Input.is_action_pressed("move_left"))
@@ -2606,8 +2651,10 @@ func _physics_process(delta: float) -> void:
 			player.velocity = Vector3.ZERO
 		_update_breathing_state(delta)
 		_update_survival_hud()
-	if game_state in ["work", "phone_wait", "free"] and not is_paused and not inventory_open and not phone_open and not inspection_panel.visible and not story_intro_active:
+	if game_state in ["work", "phone_wait", "free"] and not is_paused and not inventory_open and not phone_open and not notebook_open and not inspection_panel.visible and not story_intro_active:
 		_update_interaction_target()
+	elif game_state == "phone_call" and is_sitting_on_bed and not is_paused:
+		_set_prompt("NHẤN C ĐỂ ĐỨNG DẬY KHỎI GIƯỜNG")
 	elif game_state == "callback_wait" and not is_paused:
 		target_marker.visible = false
 	else:
@@ -2617,17 +2664,13 @@ func _physics_process(delta: float) -> void:
 			target_prompt.text = ""
 
 func _process(delta: float) -> void:
+	if is_paused or get_tree().paused:
+		return
 	if target_marker != null:
 		target_marker.visible = false
 	if game_state == "narration" and keyboard_player != null and keyboard_player.stream != null and not keyboard_player.playing:
 		keyboard_player.play()
 	_update_breathing_state(delta)
-	if cat_window_player != null and cat_window_player.stream != null and game_state in ["free", "work", "phone_wait"] and not is_paused:
-		cat_meow_timer -= delta
-		if cat_meow_timer <= 0.0:
-			if player != null and player.global_position.distance_to(Vector3(-1.25, 0.55, -2.8)) <= 5.0:
-				cat_window_player.play()
-			cat_meow_timer = randf_range(24.0, 46.0)
 	_update_hallucination_audio(delta)
 	if phone_music_player != null and phone_music_player.playing and not phone_music_player.stream_paused:
 		phone_track_listen_seconds += delta
@@ -2649,6 +2692,10 @@ func _update_interaction_target() -> void:
 		target_marker.visible = false
 		target_prompt.text = ""
 		return
+	if subtitle_panel != null and subtitle_panel.visible and game_state != "narration":
+		if target_prompt != null:
+			target_prompt.visible = false
+		return
 	var origin := camera.global_position
 	var direction := -camera.global_transform.basis.z
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 2.8)
@@ -2661,50 +2708,8 @@ func _update_interaction_target() -> void:
 		var collider := result.get("collider") as Area3D
 		if collider != null and is_instance_valid(collider) and collider.has_meta("action_id"):
 			new_area = collider
-
-	# Laptop close assist: the laptop is a broad object on the desk, but its imported
-	# mesh collider can be missed by the center ray. Show the E prompt when Hiếu is
-	# near the desk and looking generally toward the open laptop.
-	if game_state == "work" and laptop_open != null and is_instance_valid(laptop_open) and laptop_open.visible:
-		var laptop_area := interactables.get("laptop") as Area3D
-		if laptop_area != null and is_instance_valid(laptop_area) and laptop_area.monitorable:
-			var to_laptop := laptop_area.global_position - origin
-			var laptop_distance := to_laptop.length()
-			if laptop_distance <= 3.25 and laptop_distance > 0.01:
-				var laptop_aim := direction.normalized().dot(to_laptop / laptop_distance)
-				if laptop_aim >= 0.48:
-					new_area = laptop_area
-
-	# Desk pickup assist: wallet, ID card, keys and notebook are small tabletop props.
-	# Show E when the player is close and looking toward the item, even if the crosshair
-	# ray passes just beside its small mesh. The assist only targets uncollected items.
-	if game_state == "free":
-		for pickup_id in ["wallet", "id_card", "keys", "notebook"]:
-			if inventory_items.has(pickup_id):
-				continue
-			var pickup_area := interactables.get(pickup_id) as Area3D
-			if pickup_area == null or not is_instance_valid(pickup_area) or not pickup_area.monitorable:
-				continue
-			var to_pickup := pickup_area.global_position - origin
-			var pickup_distance := to_pickup.length()
-			if pickup_distance <= 2.65 and pickup_distance > 0.01:
-				var pickup_alignment := direction.normalized().dot(to_pickup / pickup_distance)
-				if pickup_alignment >= 0.58:
-					new_area = pickup_area
-					break
-
-	# Key pickup assist: allow E when looking generally toward the desk keys,
-	# even if the crosshair ray passes just beside the small keyring mesh.
-	# This assist is intentionally limited to keys so other interactions stay precise.
-	if game_state == "free" and not inventory_items.has("keys"):
-		var key_area := interactables.get("keys") as Area3D
-		if key_area != null and is_instance_valid(key_area) and key_area.monitorable:
-			var to_keys := key_area.global_position - origin
-			var key_distance := to_keys.length()
-			if key_distance <= 2.35 and key_distance > 0.01:
-				var aim_alignment := direction.normalized().dot(to_keys / key_distance)
-				if aim_alignment >= 0.70:
-					new_area = key_area
+	if is_sitting_on_bed:
+		new_area = null
 
 	if new_area != target_area:
 		target_area = new_area
@@ -2715,20 +2720,26 @@ func _update_interaction_target() -> void:
 	if target_id == "laptop" and game_state == "work":
 		_set_prompt("E  ·  ĐÓNG LAPTOP")
 	elif target_id == "phone" and game_state == "phone_wait":
-		_set_prompt("E  ·  NHẤC ĐIỆN THOẠI")
+		_set_prompt("NHẤN C ĐỂ ĐỨNG DẬY KHỎI GIƯỜNG" if is_sitting_on_bed else "E  ·  NHẤC ĐIỆN THOẠI")
 	elif game_state == "free" and target_id in ["wallet", "id_card", "keys"]:
 		_set_prompt("E  ·  NHẶT " + _item_name(target_id))
-	elif game_state in ["work", "free"] and target_id == "clock":
-		_set_prompt("E  ·  XEM ĐỒNG HỒ")
 	elif game_state == "free" and target_id == "window":
-		_set_prompt("E  ·  THỬ MỞ CỬA SỔ" if not window_jam_attempted else "CỬA SỔ ĐÃ BỊ KẸT")
+		_set_prompt("E  ·  THỬ MỞ CỬA SỔ" if not window_jam_attempted else "")
 	elif game_state == "free" and target_id == "smoking":
 		if window_checked:
 			_set_prompt("")
 		else:
 			_set_prompt("E  ·  KIỂM TRA BAO THUỐC VÀ BẬT LỬA")
-	elif game_state == "free" and target_id == "notebook":
-		_set_prompt("E  ·  NHẶT SỔ TAY HƯỚNG DẪN")
+	elif game_state == "free" and target_id == "main_switch":
+		var main_on := main_ceiling_light != null and main_ceiling_light.visible
+		_set_prompt("E  ·  TẮT ĐÈN PHÒNG" if main_on else "E  ·  BẬT ĐÈN PHÒNG")
+	elif game_state == "free" and target_id == "bath_switch":
+		var bath_on := bath_ceiling_light != null and bath_ceiling_light.visible
+		_set_prompt("E  ·  TẮT ĐÈN NHÀ VỆ SINH" if bath_on else "E  ·  BẬT ĐÈN NHÀ VỆ SINH")
+	elif game_state == "free" and target_id == "bath_door":
+		_set_prompt("E  ·  ĐÓNG CỬA NHÀ VỆ SINH" if bath_door_open else "E  ·  MỞ CỬA NHÀ VỆ SINH")
+	elif game_state == "free" and target_id == "exit_doorway":
+		_set_prompt("E  ·  ĐI RA NGOÀI")
 	elif game_state == "free" and target_id == "door":
 		# The apartment entrance is not jammed. It can only be opened with the key.
 		if door_unlocked:
@@ -2740,12 +2751,19 @@ func _update_interaction_target() -> void:
 		else:
 			_set_prompt("TAB  ·  CHỌN CHÌA KHÓA")
 	else:
-		_set_prompt("")
+		if is_sitting_on_bed and game_state in ["phone_wait", "phone_call"]:
+			_set_prompt("NHẤN C ĐỂ ĐỨNG DẬY KHỎI GIƯỜNG")
+		elif game_state == "free" and not current_held_item.is_empty():
+			_set_prompt(_held_item_hint(current_held_item))
+		else:
+			_set_prompt("")
 
 
 func _set_prompt(value: String) -> void:
 	if target_prompt != null:
 		target_prompt.text = value
+		var subtitle_blocking := subtitle_panel != null and subtitle_panel.visible and game_state != "narration"
+		target_prompt.visible = not subtitle_blocking
 
 
 func _handle_interaction() -> void:
@@ -2759,26 +2777,31 @@ func _handle_interaction() -> void:
 		"laptop":
 			if game_state == "work":
 				call_deferred("_close_laptop_and_sleep")
-		"clock":
-			if game_state in ["work", "free"]:
-				call_deferred("_inspect_wall_clock")
 		"phone":
 			if game_state == "phone_wait" and not phone_picked:
+				if is_sitting_on_bed:
+					_set_prompt("NHẤN C ĐỂ ĐỨNG DẬY KHỎI GIƯỜNG")
+					return
 				_pickup_phone_and_call()
 		"wallet", "id_card", "keys", "notebook":
 			if game_state == "free":
 				_collect_world_item(action_id)
+		"main_switch":
+			if game_state == "free":
+				_toggle_main_light()
 		"bath_switch":
 			if game_state == "free":
-				_show_bath_switch_feedback()
-				_set_prompt("")
+				_toggle_bath_light()
+		"bath_door":
+			if game_state == "free":
+				_toggle_bath_door()
 		"window":
 			if game_state == "free" and not window_jam_attempted:
 				call_deferred("_play_window_jam_feedback")
 		"smoking":
 			if game_state == "free" and not window_checked:
 				call_deferred("_try_smoke_at_window")
-		"door":
+		"door", "exit_doorway":
 			if game_state == "free" and (door_unlocked or current_held_item == "keys"):
 				call_deferred("_try_exit_door")
 
@@ -2819,29 +2842,42 @@ func _close_laptop_and_sleep() -> void:
 	if laptop_closed != null:
 		laptop_closed.visible = true
 	await _fade_to(1.0, 0.9)
-	# Fade/defocus indicates Hiếu leaving the desk and lying down; no fabricated character rig is required.
-	player.position = Vector3(-1.78, 0.0, -1.72)
+	# Fade/defocus indicates Hiếu leaving the desk and lying down on the bed in phong_hieu_room.tscn.
+	# Mattress top is at Y=0.46, pillow center at (0.56, 0.60, -0.81), foot at +X.
+	player.position = Vector3(0.78, 0.46, -0.81)
 	player.rotation.y = -PI * 0.5
 	var player_collision := _get_or_create_player_collision_shape()
 	if player_collision != null:
 		player_collision.disabled = true
-	camera.position = Vector3(0.0, 0.54, 0.0)
-	camera.rotation = Vector3(deg_to_rad(-5.0), 0.0, 0.0)
+	camera.position = Vector3(0.0, 0.36, 0.0)
+	camera.rotation = Vector3(deg_to_rad(5.0), 0.0, 0.0)
 	game_state = "sleeping"
 	var blur_material := blur_rect.material as ShaderMaterial
 	blur_rect.visible = true
 	blur_material.set_shader_parameter("blur_amount", 2.4)
 	await _fade_to(0.0, 1.25)
-	# A longer, restless falling-asleep passage: the room remains visible while focus
-	# pulses gently with breathing before the dream takes over.
-	blur_material.set_shader_parameter("blur_amount", 0.25)
+	# Khoảng 3 giây sau khi nằm xuống, mắt bắt đầu mờ và chớp chớp chuẩn bị vào giấc ngủ.
+	blur_material.set_shader_parameter("blur_amount", 0.35)
 	var sleep_drift := create_tween()
-	sleep_drift.tween_property(blur_material, "shader_parameter/blur_amount", 0.85, 3.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	sleep_drift.tween_property(blur_material, "shader_parameter/blur_amount", 0.42, 2.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	sleep_drift.tween_property(blur_material, "shader_parameter/blur_amount", 1.65, 3.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	sleep_drift.tween_property(blur_material, "shader_parameter/blur_amount", 1.10, 3.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await sleep_drift.finished
-	await get_tree().create_timer(1.15).timeout
-	await _fade_to(1.0, 0.75)
+	if fade_rect != null:
+		var blink := create_tween()
+		# Chớp mắt lần 1
+		blink.tween_property(fade_rect, "color:a", 0.88, 0.18).set_trans(Tween.TRANS_SINE)
+		blink.tween_property(fade_rect, "color:a", 0.05, 0.28).set_trans(Tween.TRANS_SINE)
+		blink.tween_interval(0.45)
+		# Chớp mắt lần 2 chậm hơn, nặng mí dần
+		blink.tween_property(fade_rect, "color:a", 0.94, 0.32).set_trans(Tween.TRANS_SINE)
+		blink.tween_property(fade_rect, "color:a", 0.30, 0.38).set_trans(Tween.TRANS_SINE)
+		blink.tween_interval(0.35)
+		# Nhắm hẳn mắt đi vào giấc ngủ
+		blink.tween_property(blur_material, "shader_parameter/blur_amount", 2.2, 0.65)
+		blink.parallel().tween_property(fade_rect, "color:a", 1.0, 0.75).set_trans(Tween.TRANS_SINE)
+		await blink.finished
+	else:
+		await get_tree().create_timer(1.5).timeout
+		await _fade_to(1.0, 0.75)
 	await _play_nightmare_sequence()
 
 
@@ -2973,13 +3009,14 @@ func _play_nightmare_sequence() -> void:
 		blur_material.set_shader_parameter("blur_amount", 2.4)
 	var wake := create_tween()
 	wake.set_parallel(true)
-	wake.tween_property(camera, "position:y", 1.62, 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	wake.tween_property(camera, "rotation:x", 0.0, 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	wake.tween_property(camera, "position:y", 0.46, 1.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	wake.tween_property(camera, "rotation:x", deg_to_rad(-4.0), 1.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if blur_material != null:
-		wake.tween_method(func(value: float): blur_material.set_shader_parameter("blur_amount", value), 2.4, 0.0, 2.2)
+		wake.tween_method(func(value: float): blur_material.set_shader_parameter("blur_amount", value), 2.4, 0.0, 2.0)
 	await wake.finished
 	blur_rect.visible = false
 	game_state = "phone_wait"
+	is_sitting_on_bed = true
 	if ambience_player != null:
 		ambience_player.volume_db = previous_ambience_db
 	if survival_hud_panel != null:
@@ -2990,23 +3027,31 @@ func _play_nightmare_sequence() -> void:
 		breath_fast_player.volume_db = -2.0
 		breath_fast_player.play()
 	_show_subtitle("HIẾU  ·  THỞ GẤP", "Hoá ra chỉ là một cơn ác mộng...")
-	await get_tree().create_timer(3.2).timeout
-	_hide_subtitle()
+	await get_tree().create_timer(3.2, false).timeout
+	await _hide_subtitle()
 	# Hiếu tỉnh dậy và ngồi trên giường. Giữ capsule tắt trong toàn bộ đoạn thở và cuộc gọi:
 	# không cho CharacterBody va vào giường/tủ hoặc bị đẩy khỏi sàn trong cinematic.
-	await get_tree().create_timer(0.8).timeout
+	await get_tree().create_timer(0.8, false).timeout
 	if not is_inside_tree():
 		return
-	player.position = Vector3(-1.78, 0.0, -1.18)
+	# Hiếu giật mình ngồi bật dậy trên giường (từ tư thế nằm ngửa -> ngồi trên mặt nệm Y=0.46)
+	player.position = Vector3(0.85, 0.46, -0.81)
 	player.velocity = Vector3.ZERO
-	player.rotation.y = -0.52
+	player.rotation.y = -PI * 0.42
+	is_sitting_on_bed = true
 	var player_collision := _get_or_create_player_collision_shape()
 	if player_collision != null:
 		player_collision.disabled = true
-	camera.position = Vector3(0.0, 1.02, 0.0)
-	camera.rotation = Vector3.ZERO
+	camera.position = Vector3(0.0, 0.22, 0.0)
+	camera.rotation = Vector3(deg_to_rad(14.0), 0.0, 0.0)
 	player_can_move = false
+	var sit_up_tween := create_tween()
+	sit_up_tween.set_parallel(true)
+	sit_up_tween.tween_property(camera, "position:y", 0.46, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	sit_up_tween.tween_property(camera, "rotation:x", deg_to_rad(-4.0), 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await sit_up_tween.finished
 	if game_state == "phone_wait" and not phone_picked:
+		_set_prompt("NHẤN C ĐỂ ĐỨNG DẬY KHỎI GIƯỜNG")
 		call_deferred("_ring_phone_until_answer")
 
 func _ring_phone_until_answer() -> void:
@@ -3022,7 +3067,7 @@ func _ring_phone_until_answer() -> void:
 			await scene_tree.process_frame
 		if not is_inside_tree() or game_state != "phone_wait" or phone_picked:
 			break
-		await scene_tree.create_timer(1.35).timeout
+		await scene_tree.create_timer(1.35, false).timeout
 
 
 func _pickup_phone_and_call() -> void:
@@ -3034,10 +3079,14 @@ func _pickup_phone_and_call() -> void:
 		target_area = null
 		target_id = ""
 	current_held_item = "phone"
+	game_state = "phone_call"
 	_set_held_visual("phone")
+	_update_held_phone_screen()
 	if ring_player.playing:
 		ring_player.stop()
-	game_state = "phone_call"
+	player_can_move = false
+	if player != null:
+		player.velocity = Vector3.ZERO
 	call_running = true
 	_set_prompt("")
 	call_deferred("_run_phone_call")
@@ -3055,17 +3104,29 @@ func _run_phone_call() -> void:
 			await dialogue_player.finished
 		else:
 			push_error("Missing voice file: " + voice_path)
-			await get_tree().create_timer(2.0).timeout
+			await get_tree().create_timer(2.0, false).timeout
 		await _hide_subtitle()
 		if index == 3:
-			await get_tree().create_timer(0.65).timeout
-			await _play_sfx_and_wait(AUDIO_WATER, -4.0)
-			await get_tree().create_timer(0.35).timeout
-			await _play_sfx_and_wait(AUDIO_SLIPPERS, -3.0)
+			await get_tree().create_timer(0.20, false).timeout
+			await _play_sfx_and_wait(AUDIO_WATER, 4.0, true, 1.35)
+			await get_tree().create_timer(0.15, false).timeout
+			await _play_sfx_and_wait(AUDIO_SLIPPERS, 5.0, true, 1.35)
 		elif index == 6:
-			await get_tree().create_timer(0.75).timeout
-			await _play_sfx_and_wait(AUDIO_KNOCKS, -2.0)
-		await get_tree().create_timer(0.25).timeout
+			await get_tree().create_timer(0.25, false).timeout
+			var prev_rain_db := rain_player.volume_db if rain_player != null else -12.0
+			var prev_amb_db := ambience_player.volume_db if ambience_player != null else -12.0
+			if rain_player != null:
+				rain_player.volume_db = prev_rain_db - 12.0
+			if ambience_player != null:
+				ambience_player.volume_db = prev_amb_db - 12.0
+			await _play_sfx_and_wait(AUDIO_KNOCKS, 10.0, true, 1.0)
+			await get_tree().create_timer(0.15, false).timeout
+			await _play_sfx_and_wait(AUDIO_KNOCKS, 10.0, true, 1.0)
+			if rain_player != null:
+				rain_player.volume_db = prev_rain_db
+			if ambience_player != null:
+				ambience_player.volume_db = prev_amb_db
+		await get_tree().create_timer(0.25, false).timeout
 	await _hide_subtitle()
 	call_running = false
 	if survival != null:
@@ -3079,7 +3140,7 @@ func _run_phone_call() -> void:
 	await _hide_subtitle()
 	# Chỉ sau cuộc gọi mới cho Hiếu đứng dậy. Tìm mặt sàn thật ở cuối chân giường,
 	# kiểm tra capsule không chồng đồ rồi mới bật va chạm/điều khiển.
-	if player != null and is_instance_valid(player):
+	if is_sitting_on_bed and player != null and is_instance_valid(player):
 		await _place_player_safely_at_bed_foot()
 
 
@@ -3111,7 +3172,16 @@ func _get_or_create_player_collision_shape() -> CollisionShape3D:
 	return player_collision_shape
 
 
+func _stand_up_from_bed() -> void:
+	if not is_sitting_on_bed:
+		return
+	is_sitting_on_bed = false
+	_set_prompt("")
+	await _place_player_safely_at_bed_foot()
+
+
 func _place_player_safely_at_bed_foot() -> void:
+	is_sitting_on_bed = false
 	if player == null or not is_instance_valid(player):
 		return
 	player_can_move = false
@@ -3124,8 +3194,8 @@ func _place_player_safely_at_bed_foot() -> void:
 	body_shape.disabled = true
 	body_shape.disabled = true
 	player.velocity = Vector3.ZERO
-	# Candidate lies just beyond the foot edge of the bed, clear of its collision proxy.
-	var candidate := Vector3(-1.78, 0.0, -0.34)
+	# Candidate lies at Marker_PlayerSpawn beside the bed, clear of furniture collision.
+	var candidate := spawn_marker_pos
 	var space := get_world_3d().direct_space_state
 	var ray := PhysicsRayQueryParameters3D.create(
 		candidate + Vector3.UP * 2.5,
@@ -3166,74 +3236,44 @@ func _place_player_safely_at_bed_foot() -> void:
 	await get_tree().physics_frame
 	player.velocity = Vector3.ZERO
 	player_can_move = true
+	if camera != null and is_instance_valid(camera):
+		var stand_tween := create_tween()
+		stand_tween.tween_property(camera, "position:y", 1.62, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _run_return_to_anlac_beat() -> void:
-	game_state = "return_decision"
-	player_can_move = false
-	cinematic_active = true
-	return_scene_click_received = false
-	_set_prompt("NHẤN CHUỘT TRÁI ĐỂ TIẾP TỤC")
-	_show_subtitle("DẪN CHUYỆN", "Hiếu cảm thấy có dự cảm không lành khi gọi lại mà Trang vẫn không nghe máy. Ngoài trời mưa ngày một lớn, nhưng anh biết mình phải trở về An Lạc.")
-	# This is the post-callback narration shot only. Keep Hiếu at real human scale
-	# and lift the centered GLB origin by half its measured height so his feet meet the floor.
-	if cinematic_character != null and is_instance_valid(cinematic_character):
-		cinematic_character.queue_free()
-	var hieu_position := Vector3(0.35, 0.89, -2.03)
-	var hieu := _instance_model(MODEL_HIEU, room_root, hieu_position, Vector3.ONE, 0.0)
-	if hieu != null:
-		var idle := _find_animation_player(hieu)
-		if idle != null and idle.has_animation("Idle"):
-			idle.play("Idle")
-	# Wider over-the-shoulder framing: show Hiếu's full body, with the floor line
-	# visible above the subtitle panel. Do not touch the separate smoking animation shot.
-	var rear_focus := hieu_position + Vector3(0.0, 0.12, -0.02)
-	var rear_camera := hieu_position + Vector3(0.10, 1.48, 2.85)
-	var rear_key := _add_omni_light("HieuReturnRearKey", Vector3(0.15, 1.95, 0.15), Color("#b9cce2"), 3.2, 5.2)
-	var rear_fill := _add_omni_light("HieuReturnRearFill", Vector3(-0.85, 1.45, -1.25), Color("#789fc8"), 1.8, 3.8)
-	await _fade_to(1.0, 0.45)
-	camera.global_position = rear_camera
-	camera.look_at(rear_focus, Vector3.UP)
-	await _fade_to(0.0, 0.9)
-	await get_tree().create_timer(2.0).timeout
-	while not return_scene_click_received:
-		await get_tree().process_frame
-	if hieu != null and is_instance_valid(hieu):
-		hieu.queue_free()
-	if is_instance_valid(rear_key):
-		rear_key.queue_free()
-	if is_instance_valid(rear_fill):
-		rear_fill.queue_free()
-	await _fade_to(1.0, 0.45)
-	camera.position = Vector3(0.0, 1.62, 0.0)
-	camera.rotation = Vector3.ZERO
-	await _fade_to(0.0, 0.6)
-	_hide_subtitle()
-	_set_prompt("")
 	cinematic_active = false
 	player_can_move = true
 	game_state = "free"
 	if player != null:
 		player.velocity = Vector3.ZERO
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_show_subtitle("HIẾU", "Trang vẫn không nghe máy... Có chuyện chẳng lành rồi")
+	await get_tree().create_timer(3.5, false).timeout
+	await _hide_subtitle()
 
 func _run_callback() -> void:
 	if callback_done:
 		return
 	callback_done = true
 	game_state = "callback"
+	_update_held_phone_screen()
 	_set_prompt("")
 	_show_subtitle("", "HIẾU ĐANG GỌI LẠI CHO TRANG...")
-	for attempt in range(5):
-		if ResourceLoader.exists(AUDIO_CALLBACK):
-			callback_player.stream = load(AUDIO_CALLBACK) as AudioStream
-			callback_player.volume_db = -4.0
+	var callback_elapsed := 0.0
+	var callback_stream := load(AUDIO_CALLBACK) as AudioStream if ResourceLoader.exists(AUDIO_CALLBACK) else null
+	if callback_stream != null:
+		callback_player.stream = callback_stream
+		callback_player.volume_db = -4.0
+		callback_player.play()
+	while is_inside_tree() and callback_elapsed < 10.0:
+		if callback_stream != null and not is_paused and not get_tree().paused and not callback_player.playing:
 			callback_player.play()
-			await callback_player.finished
-		else:
-			await get_tree().create_timer(2.0).timeout
-		if attempt < 4:
-			await get_tree().create_timer(1.35).timeout
+		if not is_paused and not get_tree().paused:
+			callback_elapsed += get_process_delta_time()
+		await get_tree().process_frame
+	if callback_player != null and callback_player.playing:
+		callback_player.stop()
 	await _hide_subtitle()
 	if survival != null:
 		survival.call("apply_stress", 0.0, 12.0)
@@ -3272,10 +3312,12 @@ func _run_hieu_window_cinematic() -> void:
 		player_can_move = true
 		await _fade_to(0.0, 0.5)
 		return
-	var hieu_position := Vector3(0.35, 0.89, -2.03)
+	var smoke_pos := _marker_pos("Marker_Smoking", Vector3(0.14, 1.01, -2.53))
+	# Stand in clear floor space between desk and wardrobe, facing the room/window rather than clipping inside the desk.
+	var hieu_position := Vector3(2.05, 0.89, smoke_pos.z + 0.18)
 	# The supplied GLB measures 1.78m tall and its origin is centered on the body.
 	# Scale 1.0 matches the apartment furniture; lift the origin by half-height so feet rest on the floor.
-	cinematic_character = _instance_model(MODEL_HIEU, room_root, hieu_position, Vector3.ONE, 0.0)
+	cinematic_character = _instance_model(MODEL_HIEU, room_root, hieu_position, Vector3.ONE, PI * 0.5)
 	if cinematic_character == null or not is_instance_valid(cinematic_character) or cinematic_character.get_parent() == null:
 		push_error("Official CĂN HỘ 13 Hiếu model could not be instantiated: " + MODEL_HIEU)
 		cinematic_active = false
@@ -3404,21 +3446,19 @@ func _run_hieu_window_cinematic() -> void:
 	cigarette_prop.add_child(cinematic_cigarette_smoke)
 	# Light the smoking portrait from the camera side so the character cannot disappear
 	# into the unlit side of the room. Keep the room's night mood, but never leave the model black.
-	var portrait_light := _add_omni_light("HieuWindowKeyLight", hieu_position + Vector3(0.10, 1.85, 2.10), Color("#d8e5f5"), 7.0, 8.0)
-	var portrait_fill := _add_omni_light("HieuWindowRimFill", hieu_position + Vector3(-1.15, 1.45, 1.15), Color("#8fb6df"), 4.5, 6.5)
-	var portrait_rim := _add_omni_light("HieuWindowBackRim", hieu_position + Vector3(0.0, 1.95, -1.10), Color("#a9c9ef"), 3.0, 5.0)
+	var portrait_light := _add_omni_light("HieuWindowKeyLight", hieu_position + Vector3(1.10, 1.15, 0.80), Color("#d8e5f5"), 7.0, 8.0)
+	var portrait_fill := _add_omni_light("HieuWindowRimFill", hieu_position + Vector3(0.65, 1.05, -0.95), Color("#8fb6df"), 4.5, 6.5)
+	var portrait_rim := _add_omni_light("HieuWindowBackRim", hieu_position + Vector3(-0.85, 1.25, 0.0), Color("#a9c9ef"), 3.0, 5.0)
 	await _fade_to(0.0, 0.8)
 	# Ensure the fade overlay is fully transparent before revealing the shot.
 	fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
 	camera.make_current()
-	_show_subtitle("HIẾU", "Làm tí smoke cho bình tĩnh nào, xong lấy đồ về An Lạc.")
-	# Keep the portrait camera on the character's front side, far enough away
-	# to frame head, shoulders and upper torso instead of clipping into the model.
-	var focus := hieu_position + Vector3(0.0, 0.92, -0.02)
-	# Upright full-body framing: show Hiếu from head to shoes with the floor line visible.
-	var cam_front := hieu_position + Vector3(0.08, 1.30, 3.25)
-	var cam_side := hieu_position + Vector3(0.34, 1.26, 3.35)
-	var cam_close := hieu_position + Vector3(-0.04, 1.32, 2.95)
+	_show_subtitle("HIẾU", "Làm tí thuốc cho bình tĩnh nào, xong soạn đồ về An Lạc.")
+	# Keep the portrait camera in clear main-room space (avoiding bath_partition_wall at Z=-0.10 and wardrobe at X>=4.15).
+	var focus := hieu_position + Vector3(0.0, 0.55, 0.0)
+	var cam_front := hieu_position + Vector3(1.35, 0.65, 0.55)
+	var cam_side := hieu_position + Vector3(1.35, 0.62, -0.45)
+	var cam_close := hieu_position + Vector3(1.05, 0.68, 0.20)
 	camera.global_position = cam_front
 	camera.look_at(focus, Vector3.UP)
 	camera.rotation.z = 0.0
@@ -3471,42 +3511,35 @@ func _try_smoke_at_window() -> void:
 	if window_lighter_prop == null or not is_instance_valid(window_lighter_prop) or window_smoke_pack == null or not is_instance_valid(window_smoke_pack):
 		_set_prompt("KHÔNG TÌM THẤY BAO THUỐC HOẶC BẬT LỬA")
 		return
-	# Transfer the single world props into the personal inventory before the cutaway; no duplicate item remains in the room.
 	_inventory_add("cigarettes")
-	_inventory_add("lighter")
 	window_smoke_pack.visible = false
 	window_lighter_prop.visible = false
-	game_state = "cinematic"
-	player_can_move = false
-	await _run_hieu_window_cinematic()
-	# Hard reset input/movement state after the cutscene so no stale cinematic lock survives.
-	cinematic_active = false
-	player_can_move = true
-	game_state = "free"
-	if player != null:
-		player.velocity = Vector3.ZERO
-	camera.position = Vector3(0.0, 1.62, 0.0)
-	camera.rotation = Vector3.ZERO
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	window_checked = true
-	if survival != null:
-		survival.call("use_cigarette", true)
-		_update_survival_hud()
-		_update_mental_effects()
-	_set_prompt("TINH THẦN ĐÃ ỔN ĐỊNH HƠN. LẤY VÍ, GIẤY TỜ VÀ CHÌA KHÓA.")
+	_update_survival_hud()
+	_show_subtitle("HIẾU", "Làm tí thuốc cho bình tĩnh nào, xong soạn đồ về An Lạc.")
+	await get_tree().create_timer(3.5, false).timeout
+	if is_instance_valid(subtitle_panel):
+		await _hide_subtitle()
+	_set_prompt("NHẤN TAB ĐỂ LẤY THUỐC LÁ HOẶC THU DỌN ĐỒ RỜI PHÒNG.")
 
 
-func _play_sfx_and_wait(path: String, volume_db: float) -> void:
+func _play_sfx_and_wait(path: String, volume_db: float, use_voice_level: bool = false, pitch: float = 1.0) -> void:
 	if not ResourceLoader.exists(path):
 		push_warning("Missing SFX: " + path)
 		return
 	sfx_player.stream = load(path) as AudioStream
-	sfx_player.volume_db = volume_db + linear_to_db(maxf(float(settings.get_value("audio", "ambience", 0.35)), 0.001))
+	sfx_player.pitch_scale = pitch
+	var level_key := "voice" if use_voice_level else "ambience"
+	var default_level := 1.0 if use_voice_level else 0.35
+	sfx_player.volume_db = volume_db + linear_to_db(maxf(float(settings.get_value("audio", level_key, default_level)), 0.001))
 	sfx_player.play()
 	await sfx_player.finished
+	sfx_player.pitch_scale = 1.0
 
 
 func _show_subtitle(speaker: String, line: String) -> void:
+	if target_prompt != null and game_state != "narration":
+		target_prompt.visible = false
 	speaker_label.text = speaker
 	dialogue_label.text = line
 	dialogue_label.visible_characters = -1
@@ -3514,6 +3547,103 @@ func _show_subtitle(speaker: String, line: String) -> void:
 	subtitle_panel.modulate.a = 0.0
 	var tween := create_tween()
 	tween.tween_property(subtitle_panel, "modulate:a", 1.0, 0.18)
+
+
+func _make_switch_click_stream() -> AudioStreamWAV:
+	var sample_rate := 44100
+	var sample_count := int(sample_rate * 0.045)
+	var data := PackedByteArray()
+	data.resize(sample_count * 2)
+	for i in range(sample_count):
+		var t := float(i) / float(sample_rate)
+		var env := exp(-t * 145.0)
+		var click := sin(TAU * 2100.0 * t) * 0.55 + sin(TAU * 3650.0 * t) * 0.35
+		if i < 160:
+			click += (1.0 if (i % 3) == 0 else -0.8) * 0.45
+		var s := int(clampf(click * env * 28000.0, -32767.0, 32767.0))
+		data[i * 2] = s & 0xFF
+		data[i * 2 + 1] = (s >> 8) & 0xFF
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+
+func _make_soft_smoke_texture() -> ImageTexture:
+	var size := 64
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var half := (size - 1) * 0.5
+	for y in range(size):
+		for x in range(size):
+			var dx := (float(x) - half) / half
+			var dy := (float(y) - half) / half
+			var dist := sqrt(dx * dx + dy * dy)
+			var alpha := clampf(1.0 - dist, 0.0, 1.0)
+			alpha = alpha * alpha * (3.0 - 2.0 * alpha)
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
+	return ImageTexture.create_from_image(img)
+
+
+func _play_light_switch_click() -> void:
+	if switch_click_player != null and switch_click_player.stream != null:
+		switch_click_player.stop()
+		switch_click_player.play()
+
+
+func _toggle_main_light() -> void:
+	if main_ceiling_light != null and is_instance_valid(main_ceiling_light):
+		main_ceiling_light.visible = not main_ceiling_light.visible
+		_play_light_switch_click()
+
+
+func _toggle_bath_light() -> void:
+	if bath_ceiling_light != null and is_instance_valid(bath_ceiling_light):
+		bath_ceiling_light.visible = not bath_ceiling_light.visible
+		_play_light_switch_click()
+	else:
+		_show_bath_switch_feedback()
+
+
+func _make_door_open_stream() -> AudioStreamWAV:
+	var sample_rate := 44100
+	var sample_count := int(sample_rate * 0.55)
+	var data := PackedByteArray()
+	data.resize(sample_count * 2)
+	for i in range(sample_count):
+		var t := float(i) / float(sample_rate)
+		var latch := 0.0
+		if t < 0.045:
+			latch = sin(TAU * 1150.0 * t) * exp(-t * 95.0) * 0.65
+		var creak_env := sin(PI * clampf((t - 0.05) / 0.48, 0.0, 1.0)) * exp(-maxf(0.0, t - 0.05) * 3.2)
+		var freq := 145.0 + 45.0 * sin(TAU * 4.5 * t)
+		var creak := (sin(TAU * freq * t) * 0.5 + sin(TAU * freq * 2.03 * t) * 0.25) * creak_env
+		var s := int(clampf((latch + creak) * 24000.0, -32767.0, 32767.0))
+		data[i * 2] = s & 0xFF
+		data[i * 2 + 1] = (s >> 8) & 0xFF
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+
+func _play_door_open_sound() -> void:
+	if door_open_player != null and door_open_player.stream != null:
+		door_open_player.stop()
+		door_open_player.play()
+
+
+func _toggle_bath_door() -> void:
+	if bath_door_body == null or not is_instance_valid(bath_door_body):
+		return
+	bath_door_open = not bath_door_open
+	_play_door_open_sound()
+	var target_rot := PI * 0.48 if bath_door_open else 0.0
+	var tween := create_tween()
+	tween.tween_property(bath_door_body, "rotation:y", target_rot, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _show_bath_switch_feedback() -> void:
@@ -3532,6 +3662,8 @@ func _hide_subtitle() -> void:
 	tween.tween_property(subtitle_panel, "modulate:a", 0.0, 0.18)
 	await tween.finished
 	subtitle_panel.visible = false
+	if target_prompt != null:
+		target_prompt.visible = true
 
 
 func _fade_to(alpha_value: float, duration: float) -> void:
@@ -3703,7 +3835,7 @@ func _collect_world_item(item_id: String) -> void:
 func _inventory_add(item_id: String) -> void:
 	if not inventory_items.has(item_id):
 		inventory_items.append(item_id)
-		var canonical := ["phone", "wallet", "keys", "cigarettes", "lighter", "notebook"]
+		var canonical := ["phone", "wallet", "keys", "cigarettes"]
 		var sorted_items: Array[String] = []
 		for candidate in canonical:
 			if inventory_items.has(candidate):
@@ -3746,9 +3878,67 @@ func _select_inventory_slot(item_id: String) -> void:
 		return
 	selected_item_index = found_index
 	_refresh_inventory_ui()
-	# The personal ID/document opens its readable inspection view on left click.
-	if item_id == "id_card":
-		_show_inspection(item_id)
+
+
+func _is_readable_inventory_item(item_id: String) -> bool:
+	return item_id in ["notebook", "wallet", "id_card"]
+
+
+func _on_inventory_slot_gui_input(event: InputEvent, item_id: String) -> void:
+	if not inventory_open or not inventory_items.has(item_id):
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and mb.double_click:
+			_select_inventory_slot(item_id)
+			_activate_inventory_item(item_id)
+			get_viewport().set_input_as_handled()
+
+
+func _held_item_hint(item_id: String) -> String:
+	match item_id:
+		"phone":
+			return "CHUỘT TRÁI · MỞ ĐIỆN THOẠI   |   F · " + ("TẮT ĐÈN PIN" if phone_flashlight_on else "BẬT ĐÈN PIN") + "   |   CHUỘT PHẢI · CẤT"
+		"keys":
+			return ""
+		"cigarettes":
+			return "CHUỘT TRÁI · HÚT THUỐC     |     CHUỘT PHẢI · CẤT THUỐC LÁ"
+		"wallet":
+			return "CHUỘT TRÁI · MỞ VÍ     |     CHUỘT PHẢI · CẤT VÍ"
+		"notebook":
+			return "CHUỘT TRÁI · MỞ SỔ TAY     |     CHUỘT PHẢI · CẤT SỔ TAY"
+	return ""
+
+
+func _activate_inventory_item(item_id: String) -> void:
+	if item_id.is_empty():
+		return
+	if _is_readable_inventory_item(item_id):
+		_close_inventory()
+		if item_id == "notebook":
+			_open_notebook(true)
+		elif item_id == "wallet":
+			_open_wallet(true)
+		else:
+			_show_inspection(item_id)
+		return
+	_remove_held_visual()
+	current_held_item = item_id
+	_set_held_visual(item_id)
+	_close_inventory()
+	_set_prompt(_held_item_hint(item_id))
+
+
+func _inventory_primary_action() -> void:
+	var item_id := _selected_item()
+	if item_id.is_empty():
+		return
+	if _is_readable_inventory_item(item_id):
+		_activate_inventory_item(item_id)
+	elif current_held_item == item_id:
+		_inventory_stow()
+	else:
+		_activate_inventory_item(item_id)
 
 
 func _selected_item() -> String:
@@ -3760,16 +3950,17 @@ func _selected_item() -> String:
 func _refresh_inventory_ui() -> void:
 	if inventory_slot_buttons.is_empty():
 		return
-	var ids := ["phone", "wallet", "keys", "cigarettes", "lighter", "notebook"]
-	var names := ["ĐIỆN THOẠI", "VÍ TIỀN", "CHÌA KHÓA", "BAO THUỐC", "BẬT LỬA", "SỔ TAY"]
+	var ids := ["phone", "wallet", "keys", "cigarettes"]
+	var names := ["ĐIỆN THOẠI", "VÍ TIỀN", "CHÌA KHÓA", "THUỐC LÁ & BẬT LỬA"]
 	for index in range(inventory_slot_buttons.size()):
 		var id := str(ids[index])
 		var has_item := inventory_items.has(id)
-		var suffix := "ĐÃ THU THẬP" if has_item else "CHƯA THU THẬP"
-		if has_item and id == _selected_item():
-			suffix = "ĐANG CHỌN"
-		inventory_slot_buttons[index].text = names[index] + "\n" + suffix
+		inventory_slot_buttons[index].visible = has_item
 		inventory_slot_buttons[index].disabled = not has_item
+		if not has_item:
+			continue
+		var suffix := "ĐANG CHỌN" if id == _selected_item() else "ĐÃ THU THẬP"
+		inventory_slot_buttons[index].text = names[index] + "\n" + suffix
 		inventory_slot_buttons[index].add_theme_stylebox_override("normal", _ui_button_style(has_item and id == _selected_item()))
 	var title := inventory_panel.find_child("SelectedItemTitle", true, false) as Label
 	var desc := inventory_panel.find_child("SelectedItemDescription", true, false) as Label
@@ -3777,12 +3968,21 @@ func _refresh_inventory_ui() -> void:
 	var selected := _selected_item()
 	if selected.is_empty():
 		title.text = "CHƯA CÓ VẬT PHẨM"
-		desc.text = "Chọn vật phẩm rồi nhấn LẤY để cầm trên tay. Nhấn F để sử dụng điện thoại, bật lửa hoặc thuốc lá; chìa khóa dùng bằng E tại cửa."
+		desc.text = "Hãy thu thập đồ cá nhân trong phòng trước khi rời đi."
 		state.text = ""
 		return
 	title.text = _item_name(selected)
 	desc.text = _item_description(selected)
-	state.text = "ĐANG CẦM" if current_held_item == selected else "ĐÃ CẤT TRONG TÚI"
+	state.text = ""
+	state.visible = false
+	var primary_btn := inventory_panel.find_child("InventoryPrimaryButton", true, false) as Button
+	if primary_btn != null:
+		if _is_readable_inventory_item(selected):
+			primary_btn.text = "ĐỌC / XEM NGAY"
+		elif current_held_item == selected:
+			primary_btn.text = "CẤT VÀO TÚI"
+		else:
+			primary_btn.text = "CẦM TRÊN TAY"
 
 
 func _item_name(item_id: String) -> String:
@@ -3791,21 +3991,19 @@ func _item_name(item_id: String) -> String:
 		"wallet": return "VÍ TIỀN"
 		"id_card": return "GIẤY TỜ CÁ NHÂN"
 		"keys": return "CHÙM CHÌA KHÓA"
-		"cigarettes": return "BAO THUỐC LÁ"
-		"lighter": return "BẬT LỬA"
+		"cigarettes": return "THUỐC LÁ & BẬT LỬA"
 		"notebook": return "SỔ TAY HƯỚNG DẪN"
 	return item_id.to_upper()
 
 
 func _item_description(item_id: String) -> String:
 	match item_id:
-		"phone": return "Điện thoại cá nhân của Hiếu. Nhấn LẤY để cầm, sau đó nhấn F để mở giao diện điện thoại. Nhấn F lần nữa để đóng."
-		"wallet": return "Ví cá nhân của Hiếu, bên trong có thẻ Căn cước công dân (CCCD). Nhấn LẤY để cầm ví, nhấn F để mở hoặc đóng ví, rồi chọn XEM CCCD để xem thẻ."
-		"id_card": return "Giấy tờ cá nhân của Hiếu. Nhấn XEM để xem mặt trước thẻ."
-		"keys": return "Chùm chìa khóa cá nhân. Nhấn LẤY để cầm, đến cửa căn hộ và nhấn E để mở khóa."
-		"cigarettes": return "Bao thuốc của Hiếu. Nhấn LẤY để cầm điếu thuốc trên tay. Cầm bật lửa đã châm trước, sau đó cầm thuốc và nhấn F để hút. Mỗi lần hút tiêu hao một điếu và hồi lại một phần tinh thần."
-		"lighter": return "Bật lửa kim loại. Nhấn LẤY để cầm, sau đó nhấn F để bật hoặc tắt lửa. Khi lửa đang cháy, cất bật lửa, lấy điếu thuốc và nhấn F để hút."
-		"notebook": return "Sổ Tay Hướng Dẫn. Nhấn LẤY để cầm rồi nhấn F để mở. Lăn chuột để lật trang, nhấn F lần nữa để đóng."
+		"phone": return "Điện thoại cá nhân của Hiếu."
+		"wallet": return "Ví cá nhân của Hiếu, bên trong có thẻ Căn cước công dân (CCCD)."
+		"id_card": return "Thẻ Căn cước công dân của Hiếu."
+		"keys": return "Chùm chìa khóa căn hộ của Hiếu."
+		"cigarettes": return "Bao thuốc lá và bật lửa cá nhân của Hiếu."
+		"notebook": return "Sổ Tay cá nhân của Hiếu."
 	return "Vật phẩm cá nhân."
 
 
@@ -3824,11 +4022,10 @@ func _inventory_take() -> void:
 func _inventory_stow() -> void:
 	if current_held_item.is_empty():
 		return
-	if current_held_item == "lighter":
-		lighter_is_lit = false
 	current_held_item = ""
 	_remove_held_visual()
 	_refresh_inventory_ui()
+	_set_prompt("")
 
 
 func _inventory_inspect() -> void:
@@ -3855,18 +4052,18 @@ func _inventory_use() -> void:
 			_update_survival_hud()
 			_update_mental_effects()
 			_refresh_inventory_ui()
-			_set_prompt("HIẾU ĐÃ HÚT MỘT ĐIẾU  ·  TINH THẦN +20  ·  HOẢNG LOẠN -8")
+			_set_prompt("HIẾU ĐÃ HÚT MỘT ĐIẾU  ·  TINH THẦN +15  ·  HOẢNG LOẠN -8")
 		else:
 			_set_prompt("KHÔNG CÒN THUỐC LÁ")
 		return
-	if item_id in ["keys", "phone", "lighter", "notebook"]:
+	if item_id in ["keys", "phone"]:
 		_inventory_take()
 	else:
 		_show_inspection(item_id)
 
 
-func _open_wallet() -> void:
-	if current_held_item != "wallet" or wallet_open:
+func _open_wallet(skip_held_check: bool = false) -> void:
+	if (not skip_held_check and current_held_item != "wallet") or wallet_open:
 		return
 	wallet_open = true
 	for child in inspection_panel.get_children():
@@ -3887,26 +4084,15 @@ func _open_wallet() -> void:
 	title.add_theme_color_override("font_color", GOLD)
 	column.add_child(title)
 	_add_ui_divider(column)
-	var info := Label.new()
-	info.text = "Bên trong ví có thẻ Căn cước công dân của Hiếu. Chọn XEM CCCD để mở thẻ."
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_theme_font_override("font", load(FONT_UI) as Font)
-	info.add_theme_font_size_override("font_size", 18)
-	info.add_theme_color_override("font_color", TEXT)
-	column.add_child(info)
 	var card := TextureRect.new()
 	card.texture = load("res://assets/props/opening/id_card_front.png") as Texture2D
 	card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	card.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	card.custom_minimum_size = Vector2(620, 350)
 	column.add_child(card)
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 12)
-	column.add_child(buttons)
-	buttons.add_child(_make_ui_button("XEM CCCD", func(): _show_inspection("id_card")))
-	buttons.add_child(_make_ui_button("ĐÓNG VÍ  ·  F", func(): _close_wallet()))
 	inspection_panel.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_set_prompt("CHUỘT PHẢI · ĐÓNG")
 
 
 func _close_wallet() -> void:
@@ -3914,6 +4100,7 @@ func _close_wallet() -> void:
 	inspection_panel.visible = false
 	if not inventory_open and not is_paused:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_set_prompt(_held_item_hint(current_held_item) if game_state == "free" and not current_held_item.is_empty() else "")
 
 
 func _show_inspection(item_id: String) -> void:
@@ -3971,16 +4158,12 @@ func _set_held_visual(item_id: String) -> void:
 		var wallet_scene := load(MODEL_WALLET) as PackedScene
 		if wallet_scene != null:
 			root.add_child(wallet_scene.instantiate())
-	elif item_id == "lighter":
-		var lighter_scene := load(MODEL_LIGHTER) as PackedScene
-		if lighter_scene != null:
-			root.add_child(lighter_scene.instantiate())
 	elif item_id == "cigarettes":
 		# One aligned cigarette assembly. All cylinders use their native Y axis;
 		# the parent rotates the complete cigarette so filter and ember cannot detach.
 		var cigarette_visual := Node3D.new()
 		cigarette_visual.name = "HeldCigaretteAssembly"
-		cigarette_visual.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+		cigarette_visual.rotation_degrees = Vector3(-82.0, 10.0, 0.0)
 		root.add_child(cigarette_visual)
 		var cigarette_body := MeshInstance3D.new()
 		cigarette_body.name = "HeldCigaretteBody"
@@ -4009,9 +4192,50 @@ func _set_held_visual(item_id: String) -> void:
 		ember_shape.radius = 0.006
 		ember_shape.height = 0.012
 		ember.mesh = ember_shape
-		ember.material_override = _mat(Color("#d75b32"), 0.45)
+		var ember_mat := StandardMaterial3D.new()
+		ember_mat.albedo_color = Color("#d7441c")
+		ember_mat.roughness = 0.45
+		ember_mat.emission_enabled = true
+		ember_mat.emission = Color("#ff3b0c")
+		ember_mat.emission_energy_multiplier = 1.2
+		ember.material_override = ember_mat
 		ember.position = Vector3(0.0, 0.058, 0.0)
 		cigarette_visual.add_child(ember)
+		var ember_glow := OmniLight3D.new()
+		ember_glow.name = "HeldEmberGlow"
+		ember_glow.light_color = Color("#ff4c18")
+		ember_glow.light_energy = 0.0
+		ember_glow.omni_range = 1.15
+		ember_glow.position = Vector3(0.0, 0.062, 0.0)
+		cigarette_visual.add_child(ember_glow)
+		var smoke := GPUParticles3D.new()
+		smoke.name = "HeldCigaretteSmoke"
+		smoke.position = Vector3(0.0, 0.062, 0.0)
+		smoke.amount = 28
+		smoke.lifetime = 2.0
+		smoke.emitting = false
+		var smoke_proc := ParticleProcessMaterial.new()
+		smoke_proc.direction = Vector3(0.0, 0.25, 1.0)
+		smoke_proc.spread = 20.0
+		smoke_proc.initial_velocity_min = 0.06
+		smoke_proc.initial_velocity_max = 0.14
+		smoke_proc.gravity = Vector3(0.0, 0.0, 0.08)
+		smoke_proc.damping_min = 0.2
+		smoke_proc.damping_max = 0.45
+		smoke_proc.scale_min = 0.45
+		smoke_proc.scale_max = 1.25
+		smoke.process_material = smoke_proc
+		var smoke_quad := QuadMesh.new()
+		smoke_quad.size = Vector2(0.042, 0.042)
+		var smoke_mat := StandardMaterial3D.new()
+		smoke_mat.albedo_color = Color(0.86, 0.89, 0.94, 0.34)
+		smoke_mat.albedo_texture = _make_soft_smoke_texture()
+		smoke_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smoke_quad.material = smoke_mat
+		smoke.draw_pass_1 = smoke_quad
+		cigarette_visual.add_child(smoke)
 	elif item_id == "notebook":
 		var cover := MeshInstance3D.new()
 		var cover_mesh := BoxMesh.new()
@@ -4051,8 +4275,16 @@ func _set_held_visual(item_id: String) -> void:
 		root.add_child(card)
 	root.position = Vector3.ZERO
 	root.rotation = Vector3(deg_to_rad(-8.0), deg_to_rad(12.0), deg_to_rad(5.0))
+	_disable_shadows_in(root)
 	held_anchor.add_child(root)
 	held_visual = root
+
+
+func _disable_shadows_in(node: Node) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for child in node.get_children():
+		_disable_shadows_in(child)
 
 
 func _remove_held_visual() -> void:
@@ -4066,21 +4298,38 @@ func _play_window_jam_feedback() -> void:
 		return
 	window_jam_attempted = true
 	window_jam_feedback_active = true
+	window_audio_focus_locked = true
+	player_can_move = false
+	if player != null:
+		player.velocity = Vector3.ZERO
+	_set_prompt("")
 	if door_jam_player != null and door_jam_player.stream != null:
 		door_jam_player.stop()
 		door_jam_player.play()
-	_show_subtitle("HIẾU", "Cửa sổ hình như đã bị kẹt, không thể mở ra được.")
-	await get_tree().create_timer(3.2).timeout
-	if is_instance_valid(subtitle_panel) and game_state == "free":
-		await _hide_subtitle()
+		await door_jam_player.finished
+	window_audio_focus_locked = false
 	window_jam_feedback_active = false
-	_set_prompt("E  ·  KIỂM TRA BAO THUỐC VÀ BẬT LỬA")
+	if game_state == "free":
+		player_can_move = true
+	if cat_window_player != null and cat_window_player.stream != null:
+		cat_window_player.stop()
+		cat_window_player.play()
+		await cat_window_player.finished
 
 
 func _try_exit_door() -> void:
 	if door_unlocked:
 		_set_prompt("")
+		player_can_move = false
+		game_state = "ending"
+		if subtitle_panel != null:
+			subtitle_panel.z_index = 40
 		await _fade_to(1.0, 1.2)
+		await get_tree().create_timer(4.0, false).timeout
+		_show_subtitle("DẪN CHUYỆN", "Hiếu vội vàng bắt chuyến xe vào đêm khuya, quay về chung cư An Lạc.")
+		await get_tree().create_timer(3.0, false).timeout
+		await _hide_subtitle()
+		await _play_taxi_cutscene()
 		_show_ending_card()
 		return
 	if current_held_item != "keys":
@@ -4090,50 +4339,108 @@ func _try_exit_door() -> void:
 		push_warning("Không tìm thấy mô hình cửa ra vào để mở.")
 		return
 	door_unlocked = true
+	var door_area := interactables.get("door") as Area3D
+	if door_area != null and is_instance_valid(door_area):
+		door_area.monitorable = false
+		door_area.collision_layer = 0
+	var exit_area := interactables.get("exit_doorway") as Area3D
+	if exit_area != null and is_instance_valid(exit_area):
+		exit_area.monitorable = true
+		exit_area.collision_layer = 2
+	_play_door_open_sound()
 	var tween := create_tween()
 	tween.tween_property(door_body, "rotation:y", PI * 0.48, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await tween.finished
-	_set_prompt("E  ·  ĐI RA NGOÀI")
+
+
+func _play_taxi_cutscene() -> void:
+	var video_path := "res://assets/video/taxi.ogv"
+	if not ResourceLoader.exists(video_path):
+		push_warning("Missing taxi cutscene video: " + video_path)
+		return
+	var stream := load(video_path) as VideoStream
+	if stream == null:
+		return
+	if rain_player != null:
+		rain_player.stop()
+	if ambience_player != null:
+		ambience_player.stop()
+	if phone_flashlight != null:
+		phone_flashlight.light_energy = 0.0
+	var overlay := Control.new()
+	overlay.name = "TaxiVideoOverlay"
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.z_index = 30
+	ui_layer.add_child(overlay)
+	var bg := ColorRect.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color.BLACK
+	overlay.add_child(bg)
+	var video_player := VideoStreamPlayer.new()
+	video_player.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	video_player.expand = true
+	video_player.stream = stream
+	video_player.modulate.a = 0.0
+	overlay.add_child(video_player)
+	var skip_hint := Label.new()
+	skip_hint.text = "NHẤN SPACE ĐỂ BỎ QUA"
+	skip_hint.anchor_left = 0.5
+	skip_hint.anchor_right = 0.5
+	skip_hint.anchor_top = 0.90
+	skip_hint.anchor_bottom = 0.96
+	skip_hint.offset_left = -220
+	skip_hint.offset_right = 220
+	skip_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	skip_hint.add_theme_font_override("font", load(FONT_UI) as Font)
+	skip_hint.add_theme_font_size_override("font_size", 14)
+	skip_hint.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.72))
+	overlay.add_child(skip_hint)
+	video_player.play()
+	var fade_in := create_tween()
+	fade_in.tween_property(video_player, "modulate:a", 1.0, 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	await get_tree().process_frame
+	var video_elapsed := 0.0
+	var hieu_line_shown := false
+	while is_inside_tree() and is_instance_valid(video_player) and video_player.is_playing():
+		if not is_paused and not get_tree().paused:
+			video_elapsed += get_process_delta_time()
+			if not hieu_line_shown and video_elapsed >= 3.0:
+				hieu_line_shown = true
+				_show_subtitle("HIẾU", "Hy vọng mọi chuyện ở nhà vẫn ổn...")
+			if Input.is_key_pressed(KEY_SPACE):
+				video_player.stop()
+				break
+		await get_tree().process_frame
+	await _hide_subtitle()
+	if is_instance_valid(overlay):
+		overlay.queue_free()
 
 
 func _show_ending_card() -> void:
 	game_state = "ending"
-	var end_panel := PanelContainer.new()
-	end_panel.position = Vector2(400, 300)
-	end_panel.size = Vector2(800, 300)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#090b0e", 0.98)
-	style.border_color = GOLD
-	style.set_border_width_all(1)
-	end_panel.add_theme_stylebox_override("panel", style)
-	ui_layer.add_child(end_panel)
-	var column := VBoxContainer.new()
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 24)
-	end_panel.add_child(column)
+	var end_bg := ColorRect.new()
+	end_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	end_bg.color = Color("#050608")
+	end_bg.z_index = 35
+	ui_layer.add_child(end_bg)
 	var label := Label.new()
-	label.text = "CHUNG CƯ AN LẠC"
+	label.text = "CHUNG CƯ AN LẠC\nChương 1"
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_override("font", load(FONT_TITLE) as Font)
-	label.add_theme_font_size_override("font_size", 33)
+	label.add_theme_font_size_override("font_size", 42)
 	label.add_theme_color_override("font_color", TEXT)
-	column.add_child(label)
-	var sub := Label.new()
-	sub.text = "PHẦN TIẾP THEO ĐANG ĐƯỢC CHUẨN BỊ"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_override("font", load(FONT_UI) as Font)
-	sub.add_theme_font_size_override("font_size", 13)
-	sub.add_theme_color_override("font_color", MUTED)
-	column.add_child(sub)
-	column.add_child(_make_ui_button("VỀ MENU CHÍNH", Callable(self, "_return_to_menu")))
+	end_bg.add_child(label)
 
 
 func _pause_game() -> void:
-	if game_state in ["title", "transition_sleep", "waking", "cinematic", "ending"]:
+	if game_state in ["title", "ending"]:
 		return
 	is_paused = true
 	pause_backdrop.visible = true
 	pause_panel.visible = true
+	AudioServer.set_bus_mute(0, true)
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -4145,7 +4452,10 @@ func _resume_game() -> void:
 	if settings_panel != null and is_instance_valid(settings_panel):
 		settings_panel.visible = false
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	AudioServer.set_bus_mute(0, false)
+	var master_level := float(settings.get_value("audio", "master", 0.82))
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(master_level, 0.001)))
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if (phone_open or notebook_open or inventory_open) else Input.MOUSE_MODE_CAPTURED
 
 
 func _open_pause_settings() -> void:

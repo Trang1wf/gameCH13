@@ -11,8 +11,8 @@ signal state_changed
 
 const MAX_MENTAL: float = 100.0
 const MAX_PANIC: float = 100.0
-const STARTING_CIGARETTES: int = 3
-const CIGARETTE_MENTAL_RECOVERY: float = 20.0
+const STARTING_CIGARETTES: int = 10
+const CIGARETTE_MENTAL_RECOVERY: float = 15.0
 
 var mental: float = MAX_MENTAL
 var panic: float = 0.0
